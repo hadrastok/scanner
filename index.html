@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Scanner Stok Hadramiyah</title>
+<meta name="theme-color" content="#1F4E78">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  body{font-family:Arial,sans-serif;margin:0;background:#f4f1ec;color:#222}
+  header{background:#1F4E78;color:#fff;padding:12px 16px;font-weight:bold;font-size:17px;display:flex;justify-content:space-between}
+  .wrap{padding:10px 14px;max-width:480px;margin:auto}
+  .mode{display:flex;gap:8px;margin-bottom:8px}
+  .mode button{flex:1;padding:14px;font-size:17px;font-weight:bold;border:2px solid #1F4E78;border-radius:10px;background:#fff;color:#1F4E78}
+  .mode button.on.in{background:#1e7e34;border-color:#1e7e34;color:#fff}
+  .mode button.on.out{background:#b02a37;border-color:#b02a37;color:#fff}
+  label{font-size:13px;color:#555;display:block;margin-top:6px}
+  input{width:100%;box-sizing:border-box;padding:11px;font-size:16px;border:1px solid #bbb;border-radius:8px}
+  .row{display:flex;gap:8px}.row>div{flex:1}
+  .chk{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:15px}
+  .chk input{width:22px;height:22px}
+  #reader{width:100%;margin-top:10px;border-radius:10px;overflow:hidden;background:#000;min-height:60px}
+  .card{background:#fff;border-radius:10px;padding:12px;margin-top:10px;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+  .big{font-size:20px;font-weight:bold}
+  .btn{width:100%;padding:16px;font-size:18px;font-weight:bold;border:0;border-radius:10px;margin-top:10px;color:#fff;background:#1F4E78}
+  .btn:disabled{background:#999}
+  .err{color:#b02a37;font-weight:bold}
+  ul{padding-left:18px;margin:6px 0;font-size:14px}
+  #flash{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;color:#fff;text-align:center;z-index:99;padding:20px;font-size:20px}
+  #flash .t{font-size:46px;font-weight:bold;margin-bottom:12px}
+  #flash.ok{background:rgba(30,126,52,.96);display:flex}
+  #flash.bad{background:rgba(176,42,55,.96);display:flex}
+  #flash.wait{background:rgba(230,160,0,.95);display:flex}
+  #mula{position:fixed;inset:0;background:#1F4E78;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:100;text-align:center;padding:20px}
+  #mula button{font-size:24px;font-weight:bold;padding:22px 40px;border-radius:14px;border:0;background:#fff;color:#1F4E78;margin-top:20px}
+  #foto{display:none}
+</style>
+</head>
+<body>
+<div id="mula">
+  <div style="font-size:22px;font-weight:bold">Scanner Stok Hadramiyah</div>
+  <div style="margin-top:8px">Masukkan PIN, kemudian tekan MULA SCAN</div>
+  <input id="pin" type="password" inputmode="numeric" placeholder="PIN" style="margin-top:16px;max-width:200px;text-align:center;font-size:22px">
+  <div id="pinErr" style="color:#ffd2d2;margin-top:8px;min-height:20px"></div>
+  <button onclick="mula()">MULA SCAN</button>
+</div>
+<div id="flash"><div class="t" id="fT"></div><div id="fM"></div></div>
+
+<header><span>Scanner Stok</span><span id="kira">0 berjaya</span></header>
+<div class="wrap">
+  <div class="mode">
+    <button id="bIn" class="in on" onclick="setMode('IN')">STOCK IN</button>
+    <button id="bOut" class="out" onclick="setMode('OUT')">STOCK OUT</button>
+  </div>
+  <div class="row">
+    <div><label>Nama staf</label><input id="staf" placeholder="cth: Aina"></div>
+    <div><label>Kuantiti setiap scan</label><input id="qty" type="number" min="1" value="1" inputmode="numeric"></div>
+  </div>
+  <label class="chk"><input type="checkbox" id="auto" checked> Simpan terus bila barcode dikesan</label>
+  <div id="reader"></div>
+  <div id="fotoBox" style="display:none">
+    <div class="card err">Kamera langsung tak dapat dibuka dalam peranti ini. Guna butang di bawah untuk ambil gambar barcode.</div>
+    <button class="btn" onclick="document.getElementById('foto').click()">📷 Ambil gambar barcode</button>
+    <input type="file" id="foto" accept="image/*" capture="environment">
+  </div>
+  <label>Atau taip barcode</label>
+  <input id="kod" placeholder="cth: KWF-BLK-S" autocapitalize="characters" oninput="tunjuk(this.value)">
+  <div class="card" id="info">Memuatkan senarai produk…</div>
+  <button class="btn" id="simpanBtn" onclick="hantar(document.getElementById('kod').value)" disabled>SIMPAN</button>
+  <div class="card"><b>Rekod terkini</b><ul id="log"></ul></div>
+</div>
+
+<script>
+const API='https://script.google.com/macros/s/AKfycbw4VSnwBcC_oEk2D2IkJ0p5MV6TxI3VsRDDFEUAu9N3qLcyPtgFXXwae2hGE8xAxEHu/exec';
+let PIN='';
+function api(action,data){
+  return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({action:action,pin:PIN},data||{}))})
+    .then(r=>r.json()).then(j=>{ if(!j.ok) throw new Error(j.error||'Ralat server'); return j; });
+}
+let MODE='IN', PRODUK={}, scanner=null, akhirKod='', akhirMasa=0, berjaya=0, audio=null, menghantar=false, cubaLagi=null;
+let BARIS=[];   // scan yang belum sampai ke sheet
+const $=id=>document.getElementById(id);
+try{ PIN=localStorage.getItem('pin')||''; $('pin').value=PIN; $('staf').value=localStorage.getItem('staf')||''; $('auto').checked=localStorage.getItem('auto')!=='0'; BARIS=JSON.parse(localStorage.getItem('baris')||'[]'); }catch(e){BARIS=[];}
+$('staf').addEventListener('change',e=>{try{localStorage.setItem('staf',e.target.value)}catch(_){}});
+$('auto').addEventListener('change',e=>{try{localStorage.setItem('auto',e.target.checked?'1':'0')}catch(_){}});
+$('qty').addEventListener('input',()=>tunjuk($('kod').value));
+function simpanBaris(){ try{localStorage.setItem('baris',JSON.stringify(BARIS));}catch(e){} kemasStatus(); }
+function kemasStatus(){ $('kira').textContent=berjaya+' berjaya'+(BARIS.length?' · '+BARIS.length+' menghantar…':''); }
+
+// ---- isyarat ----
+function bip(freq,ms,kali){
+  try{ if(!audio) return;
+    for(let i=0;i<(kali||1);i++){
+      const o=audio.createOscillator(), g=audio.createGain(), t=audio.currentTime+i*(ms/1000+0.08);
+      o.frequency.value=freq; o.type='square'; g.gain.value=0.25;
+      o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t+ms/1000);
+    }}catch(e){}
+}
+function getar(p){ try{ if(navigator.vibrate) navigator.vibrate(p); }catch(e){} }
+let flashT=null;
+function flash(jenis,tajuk,mesej,ms){
+  const f=$('flash'); f.className=jenis; $('fT').textContent=tajuk; $('fM').innerHTML=mesej;
+  clearTimeout(flashT); if(ms) flashT=setTimeout(()=>{f.className='';},ms);
+}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function idBaru(){ return 'TX-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10); }
+
+function mula(){
+  try{ audio=audio||new (window.AudioContext||window.webkitAudioContext)(); audio.resume(); bip(880,60,1); }catch(e){}
+  PIN=$('pin').value.trim(); $('pinErr').textContent='Menyemak PIN…';
+  api('produk').then(j=>{
+      try{localStorage.setItem('pin',PIN);}catch(e){}
+      PRODUK=j.produk; $('pinErr').textContent='';
+      $('info').textContent=Object.keys(PRODUK).length+' produk sedia. Halakan kamera ke barcode.';
+      $('mula').style.display='none';
+      mulaKamera(); hantarBaris();
+    }).catch(e=>{ $('pinErr').textContent=e.message==='PIN salah'?'PIN salah. Cuba lagi.':'Tak dapat sambung: '+e.message; bip(220,250,2); });
+}
+function setMode(m){
+  MODE=m; $('bIn').className='in'+(m==='IN'?' on':''); $('bOut').className='out'+(m==='OUT'?' on':'');
+  tunjuk($('kod').value);
+}
+function muatProduk(){
+  api('produk').then(j=>{ PRODUK=j.produk; tunjuk($('kod').value); }).catch(()=>{});
+}
+setInterval(()=>{ if(!BARIS.length && !menghantar) muatProduk(); },60000);   // segar baki setiap minit
+function tunjuk(k){
+  k=String(k||'').trim().toUpperCase(); const b=$('simpanBtn');
+  if(!k){b.disabled=true;return;}
+  const p=PRODUK[k];
+  if(!p){$('info').innerHTML='<span class="err">❌ Barcode belum daftar: '+esc(k)+'</span>';b.disabled=true;return;}
+  $('info').innerHTML='<div class="big">'+esc(p.nama)+'</div>'+esc(p.warna)+' · Saiz '+esc(p.saiz)+'<br>Baki: <b>'+esc(p.baki)+'</b>';
+  b.disabled=false; b.textContent='SIMPAN '+(MODE==='IN'?'MASUK':'KELUAR')+' × '+($('qty').value||1);
+}
+
+// ---- rekod scan: sah serta-merta, hantar ke sheet di belakang ----
+function hantar(kod){
+  kod=String(kod||'').trim().toUpperCase(); if(!kod) return;
+  const p=PRODUK[kod];
+  if(!p){ bip(220,250,2); getar([200,100,200]); flash('bad','❌ GAGAL','Barcode belum daftar:<br><b>'+esc(kod)+'</b>',2500); return; }
+  const qty=parseInt($('qty').value||'1',10);
+  if(!(qty>=1)){ bip(220,250,2); flash('bad','❌ GAGAL','Kuantiti tidak sah',2000); return; }
+  const item={tx:idBaru(),mode:MODE,kod:kod,qty:qty,staf:$('staf').value,masa:new Date().toISOString()};
+  BARIS.push(item); simpanBaris();
+  berjaya++; kemasStatus();
+  const jenis=MODE==='IN'?'MASUK':'KELUAR';
+  p.baki = Number(p.baki||0) + (MODE==='IN'?qty:-qty);          // anggaran segera
+  bip(1320,120,1); getar(120);
+  flash('ok','✅ BERJAYA',jenis+' '+qty+' helai<br><b>'+esc(p.nama)+'</b><br>'+esc(p.warna)+' · '+esc(p.saiz)+'<br><br>Baki: <b style="font-size:34px">'+esc(p.baki)+'</b>',1300);
+  const li=document.createElement('li'); li.id=item.tx;
+  li.textContent=new Date().toLocaleTimeString('ms-MY')+'  ⏳ '+jenis+' '+qty+'  '+kod;
+  $('log').insertBefore(li,$('log').firstChild);
+  while($('log').children.length>30) $('log').removeChild($('log').lastChild);
+  $('kod').value=''; $('qty').value=1; $('simpanBtn').disabled=true; $('simpanBtn').textContent='SIMPAN';
+  $('info').textContent='Sedia untuk scan seterusnya.';
+  hantarBaris();
+}
+function hantarBaris(){
+  if(menghantar||!BARIS.length||!PIN) return;
+  menghantar=true; clearTimeout(cubaLagi);
+  const kumpulan=BARIS.slice(0,50);
+  api('simpan',{items:kumpulan}).then(j=>{
+      const hasil=j.hasil; menghantar=false;
+      const siap={}; hasil.forEach(h=>siap[h.tx]=h);
+      BARIS=BARIS.filter(i=>!siap[i.tx]); simpanBaris();
+      hasil.forEach(h=>{
+        const li=document.getElementById(h.tx);
+        if(h.ok){ if(PRODUK[h.kod]&&h.baki!=null&&!BARIS.some(i=>i.kod===h.kod)) PRODUK[h.kod].baki=h.baki;
+                  if(li) li.textContent=li.textContent.replace('⏳','✅')+(h.baki!=null?'  → baki '+h.baki:''); }
+        else { berjaya=Math.max(0,berjaya-1); kemasStatus(); bip(220,250,2); getar([200,100,200]);
+               flash('bad','❌ GAGAL DISIMPAN',esc(h.sebab),3500); if(li) li.textContent=li.textContent.replace('⏳','❌')+'  '+h.sebab; }
+      });
+      if(BARIS.length) hantarBaris();
+    }).catch(e=>{ menghantar=false; kemasStatus();
+      if(e.message==='PIN salah'){ flash('bad','❌ PIN SALAH','PIN telah ditukar. Sila masukkan PIN baru.',3000); $('mula').style.display='flex'; return; }
+      cubaLagi=setTimeout(hantarBaris,3000); });   // internet/server lambat: cuba semula
+}
+setInterval(hantarBaris,10000);
+window.addEventListener('online',hantarBaris);
+
+function dikesan(teks){
+  const now=Date.now();
+  if(teks===akhirKod && now-akhirMasa<3000) return;      // elak scan berganda
+  akhirKod=teks; akhirMasa=now;
+  $('kod').value=teks; tunjuk(teks);
+  if($('auto').checked) hantar(teks); else { bip(988,60,1); getar(40); }
+}
+function mulaKamera(){
+  try{
+    scanner=new Html5Qrcode('reader',{formatsToSupport:[Html5QrcodeSupportedFormats.CODE_128,Html5QrcodeSupportedFormats.QR_CODE,Html5QrcodeSupportedFormats.EAN_13],
+                                       experimentalFeatures:{useBarCodeDetectorIfSupported:true},verbose:false});
+    scanner.start({facingMode:'environment'},
+      {fps:15,qrbox:(w,h)=>({width:Math.floor(w*0.9),height:Math.floor(Math.min(h*0.5,180))}),aspectRatio:1.333},
+      dikesan,()=>{})
+     .catch(e=>{ $('reader').style.display='none'; $('fotoBox').style.display='block'; });
+  }catch(e){ $('reader').style.display='none'; $('fotoBox').style.display='block'; }
+}
+$('foto').addEventListener('change',e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const s=new Html5Qrcode('reader');
+  s.scanFile(f,false).then(t=>{akhirKod='';dikesan(t);})
+   .catch(()=>{bip(220,250,2);flash('bad','❌ TAK TERBACA','Barcode tak dapat dibaca dari gambar. Cuba lagi, dekatkan sedikit.',2500);});
+  e.target.value='';
+});
+kemasStatus();
+</script>
+</body>
+</html>
