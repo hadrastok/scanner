@@ -30,6 +30,7 @@
   #flash.ok{background:rgba(30,126,52,.96);display:flex}
   #flash.bad{background:rgba(176,42,55,.96);display:flex}
   #flash.wait{background:rgba(230,160,0,.95);display:flex}
+  #flash.warn{background:rgba(214,120,0,.97);display:flex}
   #mula{position:fixed;inset:0;background:#1F4E78;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:100;text-align:center;padding:20px}
   #mula button{font-size:24px;font-weight:bold;padding:22px 40px;border-radius:14px;border:0;background:#fff;color:#1F4E78;margin-top:20px}
   #foto{display:none}
@@ -144,8 +145,13 @@ function hantar(kod){
   berjaya++; kemasStatus();
   const jenis=MODE==='IN'?'MASUK':'KELUAR';
   p.baki = Number(p.baki||0) + (MODE==='IN'?qty:-qty);          // anggaran segera
+  if(MODE==='OUT' && p.baki < 0){
+    bip(660,150,2); getar([150,80,150]);
+    flash('warn','⚠️ DIREKOD — STOK SISTEM TAK CUKUP','<b>'+esc(p.nama)+'</b><br>'+esc(p.warna)+' · '+esc(p.saiz)+'<br><br>Baki sistem: <b style="font-size:34px">'+esc(p.baki)+'</b><br><br>Scan diterima & dilaporkan kepada manager.<br>Teruskan packing.',2500);
+  } else {
   bip(1320,120,1); getar(120);
   flash('ok','✅ BERJAYA',jenis+' '+qty+' helai<br><b>'+esc(p.nama)+'</b><br>'+esc(p.warna)+' · '+esc(p.saiz)+'<br><br>Baki: <b style="font-size:34px">'+esc(p.baki)+'</b>',1300);
+  }
   const li=document.createElement('li'); li.id=item.tx;
   li.textContent=new Date().toLocaleTimeString('ms-MY')+'  ⏳ '+jenis+' '+qty+'  '+kod;
   $('log').insertBefore(li,$('log').firstChild);
@@ -167,6 +173,8 @@ function hantarBaris(){
         if(h.ok){ if(PRODUK[h.kod]&&h.baki!=null&&!BARIS.some(i=>i.kod===h.kod)) PRODUK[h.kod].baki=h.baki;
                   if(li) li.textContent=li.textContent.replace('⏳','✅')+(h.baki!=null?'  → baki '+h.baki:''); }
         else { berjaya=Math.max(0,berjaya-1); kemasStatus(); bip(220,250,2); getar([200,100,200]);
+               const asal=kumpulan.find(i=>i.tx===h.tx);
+               if(asal&&PRODUK[asal.kod]) PRODUK[asal.kod].baki=Number(PRODUK[asal.kod].baki||0)+(asal.mode==='IN'?-asal.qty:asal.qty);
                flash('bad','❌ GAGAL DISIMPAN',esc(h.sebab),3500); if(li) li.textContent=li.textContent.replace('⏳','❌')+'  '+h.sebab; }
       });
       if(BARIS.length) hantarBaris();
