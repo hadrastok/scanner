@@ -34,6 +34,33 @@
   #mula{position:fixed;inset:0;background:#1F4E78;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:100;text-align:center;padding:20px}
   #mula button{font-size:24px;font-weight:bold;padding:22px 40px;border-radius:14px;border:0;background:#fff;color:#1F4E78;margin-top:20px}
   #foto{display:none}
+  body{padding-bottom:74px}
+  #nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#fff;border-top:1px solid #ccc;z-index:50}
+  #nav button{flex:1;padding:12px 0 14px;font-size:16px;font-weight:bold;border:0;background:#fff;color:#777}
+  #nav button.on{color:#1F4E78;border-top:4px solid #1F4E78}
+  #vRestock{display:none}
+  .rTop{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#555;margin-top:6px}
+  .rTop button{padding:9px 14px;font-size:15px;font-weight:bold;border:0;border-radius:8px;background:#1F4E78;color:#fff}
+  h3{margin:18px 0 4px;font-size:17px;color:#1F4E78}
+  .kad{border-left:8px solid #6aa84f}
+  .kad.SEGERA,.kad.LEWAT,.kad.TERTANGGUH{border-color:#cc0000;background:#fdeeee}
+  .kad.PANTAU{border-color:#e6a000;background:#fff8e1}
+  .kad.PRODUCTION{border-color:#3d85c6;background:#eaf2fb}
+  .kad .tt{display:flex;justify-content:space-between;gap:8px;font-weight:bold;font-size:17px}
+  .kad .sub{font-size:14px;color:#444;margin-top:4px}
+  .wr{border-top:1px solid #ddd;padding:8px 0;font-size:14px}
+  .wr b{font-size:15px}
+  .chip{display:inline-block;font-size:12px;font-weight:bold;padding:3px 8px;border-radius:12px;background:#eee;white-space:nowrap}
+  .chip.SEGERA,.chip.LEWAT,.chip.TERTANGGUH{background:#cc0000;color:#fff}
+  .chip.PANTAU{background:#e6a000;color:#fff}
+  .chip.PRODUCTION{background:#3d85c6;color:#fff}
+  .chip.TAK{background:#6aa84f;color:#fff}
+  pre{white-space:pre-wrap;font-family:Arial,sans-serif;font-size:15px;background:#f7f7f7;border:1px solid #ddd;border-radius:8px;padding:10px;margin:8px 0}
+  .dua{display:flex;gap:8px}.dua .btn{margin-top:4px;font-size:16px;padding:14px 6px}
+  .st4{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+  .st4 button{padding:12px 4px;font-size:14px;font-weight:bold;border:2px solid #1F4E78;border-radius:8px;background:#fff;color:#1F4E78}
+  .st4 button.on{background:#1F4E78;color:#fff}
+  .kecil{font-size:13px;color:#666}
 </style>
 </head>
 <body>
@@ -46,8 +73,8 @@
 </div>
 <div id="flash"><div class="t" id="fT"></div><div id="fM"></div></div>
 
-<header><span>Scanner Stok</span><span id="kira">0 berjaya</span></header>
-<div class="wrap">
+<header><span id="tajuk">Scanner Stok</span><span id="kira">0 berjaya</span></header>
+<div class="wrap" id="vScan">
   <div class="mode">
     <button id="bIn" class="in on" onclick="setMode('IN')">STOCK IN</button>
     <button id="bOut" class="out" onclick="setMode('OUT')">STOCK OUT</button>
@@ -69,6 +96,18 @@
   <button class="btn" id="simpanBtn" onclick="hantar(document.getElementById('kod').value)" disabled>SIMPAN</button>
   <div class="card"><b>Rekod terkini</b><ul id="log"></ul></div>
 </div>
+
+<div class="wrap" id="vRestock">
+  <div id="pinMBox" class="card" style="display:none">
+    <b>Tab Restock untuk manager production</b><br><span class="kecil">Masukkan PIN manager</span>
+    <input id="pinM" type="password" inputmode="numeric" placeholder="PIN manager" style="margin-top:8px;text-align:center;font-size:20px">
+    <div id="pinMErr" class="err" style="min-height:18px;margin-top:6px"></div>
+    <button class="btn" onclick="masukM()">BUKA RESTOCK</button>
+  </div>
+  <div id="rIsi"></div>
+</div>
+
+<div id="nav"><button id="nScan" class="on" onclick="tab('S')">📷 Scan</button><button id="nRes" onclick="tab('R')">📦 Restock</button></div>
 
 <script>
 const API='https://script.google.com/macros/s/AKfycbw4VSnwBcC_oEk2D2IkJ0p5MV6TxI3VsRDDFEUAu9N3qLcyPtgFXXwae2hGE8xAxEHu/exec';
@@ -111,6 +150,7 @@ function mula(){
   api('produk').then(j=>{
       try{localStorage.setItem('pin',PIN);}catch(e){}
       PRODUK=j.produk; $('pinErr').textContent='';
+      if(j.manager){ PINM=PIN; try{localStorage.setItem('pinM',PIN);}catch(e){} }
       $('info').textContent=Object.keys(PRODUK).length+' produk sedia. Halakan kamera ke barcode.';
       $('mula').style.display='none';
       mulaKamera(); hantarBaris();
@@ -219,7 +259,7 @@ $('kod').addEventListener('keydown',e=>{
 document.addEventListener('keydown',e=>{
   const t=e.target, tag=(t&&t.tagName)||'';
   if(t===$('kod') || ((tag==='INPUT'||tag==='TEXTAREA') && t!==document.body)) return;  // sedang menaip dalam kotak lain
-  if($('mula').style.display!=='none') return;
+  if($('mula').style.display!=='none' || TAB!=='S') return;
   const now=Date.now();
   if(now-masaKekunci>100) bufScan='';          // scanner menaip sangat laju; tekanan perlahan = bukan scanner
   masaKekunci=now;
@@ -227,6 +267,114 @@ document.addEventListener('keydown',e=>{
   if(e.key.length===1) bufScan+=e.key;
 });
 kemasStatus();
+
+// ================= TAB RESTOCK (manager production) =================
+let TAB='S', PINM='', RS=null, sahT={};
+try{ PINM=localStorage.getItem('pinM')||''; }catch(e){}
+function tab(t){
+  TAB=t; $('vScan').style.display=t==='S'?'block':'none'; $('vRestock').style.display=t==='R'?'block':'none';
+  $('nScan').className=t==='S'?'on':''; $('nRes').className=t==='R'?'on':'';
+  $('tajuk').textContent=t==='S'?'Scanner Stok':'Restock';
+  $('kira').style.display=t==='S'?'':'none';
+  try{ if(scanner){ if(t==='R') scanner.pause(true); else scanner.resume(); } }catch(e){}
+  window.scrollTo(0,0);
+  if(t==='R'){ if(!PINM){ $('pinMBox').style.display='block'; $('rIsi').innerHTML=''; } else if(!RS) muatRestock(false); }
+}
+function apiM(action,data){
+  return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({action:action,pin:PINM},data||{}))})
+    .then(r=>r.json()).then(j=>{ if(!j.ok) throw new Error(j.error||'Ralat server'); return j; });
+}
+function masukM(){ PINM=$('pinM').value.trim(); $('pinMErr').textContent='Menyemak…'; muatRestock(false); }
+function gagalM(e){
+  if(/PIN/.test(e.message)){ PINM=''; try{localStorage.removeItem('pinM');}catch(_){}
+    $('pinMBox').style.display='block'; $('pinMErr').textContent='PIN manager salah. Cuba lagi.'; $('rIsi').innerHTML=''; flash('','','',1); return; }
+  bip(220,250,2); flash('bad','❌ GAGAL',esc(e.message)+'<br><br>Semak internet & cuba lagi.',3000);
+}
+function muatRestock(segar){
+  flash('wait','⏳','Mengira restock…',0);
+  apiM('restock',{segar:!!segar}).then(j=>{
+    try{localStorage.setItem('pinM',PINM);}catch(e){}
+    $('pinMBox').style.display='none'; $('pinMErr').textContent='';
+    RS=j.restock; lukis(); flash('','','',1);
+  }).catch(gagalM);
+}
+function tindakan(action,data,mesej){
+  flash('wait','⏳','Menyimpan…',0);
+  apiM(action,data).then(j=>{ RS=j.restock; lukis(); bip(1320,120,1); getar(120); flash('ok','✅ BERJAYA',mesej,1500); }).catch(gagalM);
+}
+const LABEL={SEGERA:'🔴 Restock segera',PANTAU:'🟡 Pantau',PRODUCTION:'🔵 Dalam production',LEWAT:'⚠️ Lewat',TERTANGGUH:'⚠️ Tertangguh','TAK PERLU':'🟢 Stok cukup'};
+function chip(st){ return '<span class="chip '+(st==='TAK PERLU'?'TAK':st)+'">'+(LABEL[st]||st)+'</span>'; }
+function lukis(){
+  const R=RS; let h='<div class="rTop"><span>Kemas kini: '+esc(R.masa)+'</span><button onclick="muatRestock(true)">🔄 Segarkan</button></div>';
+  // 1. produk
+  h+='<h3>📦 Produk</h3>';
+  if(!R.produk.length) h+='<div class="card">Tiada produk.</div>';
+  R.produk.forEach((p,i)=>{
+    h+='<div class="card kad '+(p.st==='TAK PERLU'?'':p.st)+'" data-buka="'+i+'"><div class="tt"><span>'+esc(p.p)+'</span>'+chip(p.st)+'</div>'+
+       '<div class="sub">Baki '+esc(p.baki)+' helai · jual '+esc(p.v)+'/hari · paras '+esc(p.paras)+'</div>'+
+       '<div class="kecil" style="margin-top:4px">Tekan untuk lihat warna ▾</div><div id="w'+i+'" style="display:none">';
+    p.warna.forEach(w=>{
+      h+='<div class="wr"><div class="tt" style="font-size:15px"><b>'+(w.kod?esc(w.kod)+' ':'')+esc(w.w)+'</b>'+chip(w.st)+'</div>'+
+         '<div>Baki '+esc(w.baki)+' · jual '+esc(w.v)+'/hari</div>';
+      if(w.st==='SEGERA'||w.st==='PANTAU') h+='<div><b>Cadangan: '+esc(w.qty)+' helai</b>'+(w.mula?' · mula '+esc(w.mula):'')+'<br><span class="kecil">'+
+         w.saiz.filter(z=>z.q).map(z=>esc(z.s)+' '+esc(z.q)).join(' · ')+'</span></div>';
+      else if(w.pesan||w.siap) h+='<div>Di tailor: <b>'+esc(w.pesan)+' helai</b>'+(w.siap?' · siap '+esc(w.siap):'')+(w.catatan?'<br><span class="kecil">'+esc(w.catatan)+'</span>':'')+'</div>';
+      h+='<div class="kecil">'+w.saiz.map(z=>esc(z.s)+': '+esc(z.baki)).join(' · ')+'</div></div>';
+    });
+    h+='</div></div>';
+  });
+  // 2. hantar ke tailor
+  h+='<h3>✂️ Hantar ke tailor</h3>';
+  if(!R.draf.length) h+='<div class="card">✅ Tiada production perlu dihantar buat masa ini.</div>';
+  R.draf.forEach((d,i)=>{
+    h+='<div class="card"><b>'+esc(d.p)+'</b><pre>'+esc(d.teks)+'</pre><div class="dua">'+
+       '<button class="btn" data-salin="'+i+'">📋 Salin</button><button class="btn" style="background:#1e7e34" data-hantar="'+i+'">✅ Dah Hantar</button></div>'+
+       '<div class="kecil" style="margin-top:6px">Salin → tampal dalam WhatsApp tailor → tekan Dah Hantar</div></div>';
+  });
+  // 3. pesanan di tailor
+  h+='<h3>🧵 Pesanan di tailor</h3>';
+  if(!R.pesanan.length) h+='<div class="card">Tiada pesanan di tailor.</div>';
+  R.pesanan.forEach((o,i)=>{
+    h+='<div class="card kad '+o.papar+'"><div class="tt"><span>'+esc(o.produk)+' · '+esc(o.warna)+'</span>'+chip(o.papar)+'</div>'+
+       '<div class="sub">'+esc(o.qty)+' helai · diterima <b>'+esc(o.terima)+'</b> · hantar '+esc(o.tarikh)+'</div>'+
+       '<label>Jangka siap</label><input type="date" value="'+esc(o.siapIso)+'" data-siap="'+i+'">'+
+       '<div class="st4">'+['DALAM PRODUCTION','TERTANGGUH','SELESAI','BATAL'].map(s=>'<button class="'+(o.status===s?'on':'')+'" data-st="'+i+'|'+s+'">'+
+         ({'DALAM PRODUCTION':'🔵 Production','TERTANGGUH':'⚠️ Tertangguh','SELESAI':'✅ Selesai','BATAL':'✖️ Batal'})[s]+'</button>').join('')+'</div>'+
+       '<label>Catatan (cth: kain lambat sampai)</label><div class="dua"><input value="'+esc(o.catatan)+'" id="cat'+i+'" maxlength="300">'+
+       '<button class="btn" style="width:auto;margin-top:0;padding:10px 14px;font-size:14px" data-cat="'+i+'">Simpan</button></div></div>';
+  });
+  $('rIsi').innerHTML=h;
+}
+// tekan dua kali untuk tindakan penting
+function sahkan(btn,kunci,teksAsal,fn){
+  if(sahT[kunci]){ clearTimeout(sahT[kunci]); delete sahT[kunci]; fn(); return; }
+  btn.textContent='Tekan sekali lagi untuk sahkan'; btn.style.background='#e69500';
+  sahT[kunci]=setTimeout(()=>{ delete sahT[kunci]; btn.textContent=teksAsal; btn.style.background=''; },4000);
+}
+function salin(teks){
+  const ok=()=>{ bip(1320,100,1); getar(80); flash('ok','📋 DISALIN','Tampal dalam WhatsApp tailor.',1300); };
+  if(navigator.clipboard&&window.isSecureContext){ navigator.clipboard.writeText(teks).then(ok).catch(()=>salinLama(teks,ok)); } else salinLama(teks,ok);
+}
+function salinLama(teks,ok){
+  const t=document.createElement('textarea'); t.value=teks; t.style.position='fixed'; t.style.opacity='0'; document.body.appendChild(t);
+  t.select(); try{ document.execCommand('copy'); ok(); }catch(e){ flash('bad','❌','Tak dapat salin. Tekan lama pada teks untuk salin.',2500); } document.body.removeChild(t);
+}
+$('rIsi').addEventListener('click',e=>{
+  const b=e.target.closest('[data-buka],[data-salin],[data-hantar],[data-st],[data-cat]'); if(!b||!RS) return;
+  const d=b.dataset;
+  if(d.buka!=null){ const w=$('w'+d.buka); w.style.display=w.style.display==='none'?'block':'none'; return; }
+  if(d.salin!=null){ salin(RS.draf[+d.salin].teks); return; }
+  if(d.hantar!=null){ const D=RS.draf[+d.hantar];
+    sahkan(b,'h'+d.hantar,'✅ Dah Hantar',()=>tindakan('hantarProduction',{p:D.p},esc(D.p)+'<br>direkod DALAM PRODUCTION')); return; }
+  if(d.st!=null){ const [i,s]=d.st.split('|'); const o=RS.pesanan[+i]; if(o.status===s) return;
+    const buat=()=>tindakan('kemasPesanan',{id:o.id,medan:'status',nilai:s},esc(o.warna)+': '+esc(s));
+    if(s==='SELESAI'||s==='BATAL') sahkan(b,'s'+i+s,b.textContent,buat); else buat(); return; }
+  if(d.cat!=null){ const o=RS.pesanan[+d.cat]; tindakan('kemasPesanan',{id:o.id,medan:'catatan',nilai:$('cat'+d.cat).value},'Catatan disimpan'); }
+});
+$('rIsi').addEventListener('change',e=>{
+  const d=e.target.dataset; if(d.siap==null||!e.target.value) return;
+  const o=RS.pesanan[+d.siap]; tindakan('kemasPesanan',{id:o.id,medan:'siap',nilai:e.target.value},'Jangka siap dikemas kini');
+});
 </script>
 </body>
 </html>
