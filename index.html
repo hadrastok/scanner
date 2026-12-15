@@ -46,6 +46,10 @@
   .kad.SEGERA,.kad.LEWAT,.kad.TERTANGGUH{border-color:#cc0000;background:#fdeeee}
   .kad.PANTAU{border-color:#e6a000;background:#fff8e1}
   .kad.PRODUCTION{border-color:#3d85c6;background:#eaf2fb}
+  .kad.SAMPAI{border-color:#e67e00;background:#fff1e0}
+  .kad.BELUMSCAN{border-color:#cc0000;background:#fdeeee}
+  .amaran{margin-top:8px;padding:8px 10px;border-radius:8px;background:#cc0000;color:#fff;font-weight:bold;font-size:14px}
+  .amaran.oren{background:#e67e00}
   .kad .tt{display:flex;justify-content:space-between;gap:8px;font-weight:bold;font-size:17px}
   .kad .sub{font-size:14px;color:#444;margin-top:4px}
   .wr{border-top:1px solid #ddd;padding:8px 0;font-size:14px}
@@ -54,6 +58,8 @@
   .chip.SEGERA,.chip.LEWAT,.chip.TERTANGGUH{background:#cc0000;color:#fff}
   .chip.PANTAU{background:#e6a000;color:#fff}
   .chip.PRODUCTION{background:#3d85c6;color:#fff}
+  .chip.SAMPAI{background:#e67e00;color:#fff}
+  .chip.BELUMSCAN{background:#cc0000;color:#fff}
   .chip.TAK{background:#6aa84f;color:#fff}
   pre{white-space:pre-wrap;font-family:Arial,sans-serif;font-size:15px;background:#f7f7f7;border:1px solid #ddd;border-radius:8px;padding:10px;margin:8px 0}
   .dua{display:flex;gap:8px}.dua .btn{margin-top:4px;font-size:16px;padding:14px 6px}
@@ -269,7 +275,7 @@ document.addEventListener('keydown',e=>{
 kemasStatus();
 
 // ================= TAB RESTOCK (manager production) =================
-let TAB='S', PINM='', RS=null, sahT={};
+let TAB='S', PINM='', RS=null, sahT={}, BARIS_M=Promise.resolve(), sibuk=0;
 try{ PINM=localStorage.getItem('pinM')||''; }catch(e){}
 function tab(t){
   TAB=t; $('vScan').style.display=t==='S'?'block':'none'; $('vRestock').style.display=t==='R'?'block':'none';
@@ -278,48 +284,62 @@ function tab(t){
   $('kira').style.display=t==='S'?'':'none';
   try{ if(scanner){ if(t==='R') scanner.pause(true); else scanner.resume(); } }catch(e){}
   window.scrollTo(0,0);
-  if(t==='R'){ if(!PINM){ $('pinMBox').style.display='block'; $('rIsi').innerHTML=''; } else if(!RS) muatRestock(false); }
+  if(t==='R'){ if(!PINM){ $('pinMBox').style.display='block'; $('rIsi').innerHTML=''; } else if(!RS) muatRestock(false,true); }
 }
 function apiM(action,data){
   return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({action:action,pin:PINM},data||{}))})
     .then(r=>r.json()).then(j=>{ if(!j.ok) throw new Error(j.error||'Ralat server'); return j; });
 }
-function masukM(){ PINM=$('pinM').value.trim(); $('pinMErr').textContent='Menyemak…'; muatRestock(false); }
+function masukM(){ PINM=$('pinM').value.trim(); $('pinMErr').textContent='Menyemak…'; muatRestock(false,true); }
 function gagalM(e){
   if(/PIN/.test(e.message)){ PINM=''; try{localStorage.removeItem('pinM');}catch(_){}
     $('pinMBox').style.display='block'; $('pinMErr').textContent='PIN manager salah. Cuba lagi.'; $('rIsi').innerHTML=''; flash('','','',1); return; }
-  bip(220,250,2); flash('bad','❌ GAGAL',esc(e.message)+'<br><br>Semak internet & cuba lagi.',3000);
+  bip(220,250,2); flash('bad','❌ TAK DISIMPAN',esc(e.message)+'<br><br>Semak internet, kemudian tekan Segarkan & cuba lagi.',3500);
 }
-function muatRestock(segar){
-  flash('wait','⏳','Mengira restock…',0);
+function bannerSibuk(d){ sibuk=Math.max(0,sibuk+d); const b=$('rSibuk'); if(b) b.style.display=sibuk?'block':'none'; }
+function muatRestock(segar,penuh){
+  if(penuh||!RS) flash('wait','⏳','Memuatkan restock…',0); else bannerSibuk(1);
   apiM('restock',{segar:!!segar}).then(j=>{
     try{localStorage.setItem('pinM',PINM);}catch(e){}
     $('pinMBox').style.display='none'; $('pinMErr').textContent='';
     RS=j.restock; lukis(); flash('','','',1);
-  }).catch(gagalM);
+  }).catch(gagalM).finally(()=>{ if(!(penuh||!RS)) bannerSibuk(-1); });
 }
-function tindakan(action,data,mesej){
-  flash('wait','⏳','Menyimpan…',0);
-  apiM(action,data).then(j=>{ RS=j.restock; lukis(); bip(1320,120,1); getar(120); flash('ok','✅ BERJAYA',mesej,1500); }).catch(gagalM);
+// tindakan: skrin dikemas kini serta-merta, server simpan di belakang (ikut giliran)
+function tindakan(action,data,mesej,ubahSegera){
+  if(ubahSegera){ try{ ubahSegera(); lukis(); }catch(e){} }
+  bip(1320,100,1); getar(80); flash('ok','✅',mesej,700);
+  bannerSibuk(1);
+  BARIS_M=BARIS_M.then(()=>apiM(action,data).then(j=>{ RS=j.restock; if(sibuk<=1) lukis(); }).catch(e=>{ gagalM(e); muatRestock(true); }))
+    .finally(()=>bannerSibuk(-1));
 }
-const LABEL={SEGERA:'🔴 Restock segera',PANTAU:'🟡 Pantau',PRODUCTION:'🔵 Dalam production',LEWAT:'⚠️ Lewat',TERTANGGUH:'⚠️ Tertangguh','TAK PERLU':'🟢 Stok cukup'};
-function chip(st){ return '<span class="chip '+(st==='TAK PERLU'?'TAK':st)+'">'+(LABEL[st]||st)+'</span>'; }
+const LABEL={SEGERA:'🔴 Restock segera',PANTAU:'🟡 Pantau',PRODUCTION:'🔵 Dalam production',LEWAT:'⚠️ Lewat',TERTANGGUH:'⚠️ Tertangguh',
+  SAMPAI:'🟠 Sampai — perlu scan','BELUM SCAN':'🔴 Belum di-scan','TAK PERLU':'🟢 Stok cukup'};
+const KELAS={'TAK PERLU':'','BELUM SCAN':'BELUMSCAN'};
+function kls(st){ return st in KELAS ? KELAS[st] : st; }
+function chip(st){ return '<span class="chip '+(st==='TAK PERLU'?'TAK':kls(st))+'">'+(LABEL[st]||esc(st))+'</span>'; }
 function lukis(){
-  const R=RS; let h='<div class="rTop"><span>Kemas kini: '+esc(R.masa)+'</span><button onclick="muatRestock(true)">🔄 Segarkan</button></div>';
+  const R=RS; let h='<div class="rTop"><span>Kemas kini: '+esc(R.masa)+'</span><button onclick="muatRestock(true)">🔄 Segarkan</button></div>'+
+    '<div id="rSibuk" class="kecil" style="display:'+(sibuk?'block':'none')+';background:#fff3cd;border-radius:8px;padding:6px 10px;margin-top:6px">⏳ Menyimpan ke sistem… boleh teruskan kerja</div>';
+  // amaran barang sampai belum di-scan
+  const belum=R.pesanan.filter(o=>o.papar==='BELUM SCAN');
+  if(belum.length) h+='<div class="card kad BELUMSCAN"><b>🔴 '+belum.length+' pesanan dah sampai tapi belum di-scan</b><div class="sub">Hubungi manager inventory: scan STOCK IN segera. Ada masalah scanner?</div></div>';
   // 1. produk
   h+='<h3>📦 Produk</h3>';
   if(!R.produk.length) h+='<div class="card">Tiada produk.</div>';
   R.produk.forEach((p,i)=>{
-    h+='<div class="card kad '+(p.st==='TAK PERLU'?'':p.st)+'" data-buka="'+i+'"><div class="tt"><span>'+esc(p.p)+'</span>'+chip(p.st)+'</div>'+
+    h+='<div class="card kad '+kls(p.st)+'" data-buka="'+i+'"><div class="tt"><span>'+esc(p.p)+'</span>'+chip(p.st)+'</div>'+
        '<div class="sub">Baki '+esc(p.baki)+' helai · jual '+esc(p.v)+'/hari · paras '+esc(p.paras)+'</div>'+
        '<div class="kecil" style="margin-top:4px">Tekan untuk lihat warna ▾</div><div id="w'+i+'" style="display:none">';
     p.warna.forEach(w=>{
+      const z=w.z||[];
       h+='<div class="wr"><div class="tt" style="font-size:15px"><b>'+(w.kod?esc(w.kod)+' ':'')+esc(w.w)+'</b>'+chip(w.st)+'</div>'+
          '<div>Baki '+esc(w.baki)+' · jual '+esc(w.v)+'/hari</div>';
-      if(w.st==='SEGERA'||w.st==='PANTAU') h+='<div><b>Cadangan: '+esc(w.qty)+' helai</b>'+(w.mula?' · mula '+esc(w.mula):'')+'<br><span class="kecil">'+
-         w.saiz.filter(z=>z.q).map(z=>esc(z.s)+' '+esc(z.q)).join(' · ')+'</span></div>';
-      else if(w.pesan||w.siap) h+='<div>Di tailor: <b>'+esc(w.pesan)+' helai</b>'+(w.siap?' · siap '+esc(w.siap):'')+(w.catatan?'<br><span class="kecil">'+esc(w.catatan)+'</span>':'')+'</div>';
-      h+='<div class="kecil">'+w.saiz.map(z=>esc(z.s)+': '+esc(z.baki)).join(' · ')+'</div></div>';
+      if(w.st==='SEGERA'||w.st==='PANTAU') h+='<div><b>Cadangan: '+esc(w.qty||0)+' helai</b>'+(w.mula?' · mula '+esc(w.mula):'')+'<br><span class="kecil">'+
+         z.filter(x=>x[2]).map(x=>esc(x[0])+' '+esc(x[2])).join(' · ')+'</span></div>';
+      else if(w.st==='SAMPAI'||w.st==='BELUM SCAN') h+='<div><b>Dah sampai, diterima '+esc(w.terima||0)+' / '+esc(w.pesan||0)+'</b>'+(w.hari?' · '+esc(w.hari)+' hari':'')+'<br><span class="kecil">Perlu scan STOCK IN, bukan restock</span></div>';
+      else if(w.pesan) h+='<div>Di tailor: <b>'+esc(w.pesan-(w.terima||0))+' helai</b>'+(w.siap?' · siap '+esc(w.siap):'')+(w.catatan?'<br><span class="kecil">'+esc(w.catatan)+'</span>':'')+'</div>';
+      h+='<div class="kecil">'+z.map(x=>esc(x[0])+': '+esc(x[1])).join(' · ')+'</div></div>';
     });
     h+='</div></div>';
   });
@@ -334,12 +354,16 @@ function lukis(){
   // 3. pesanan di tailor
   h+='<h3>🧵 Pesanan di tailor</h3>';
   if(!R.pesanan.length) h+='<div class="card">Tiada pesanan di tailor.</div>';
+  const NAMA={'DALAM PRODUCTION':'🔵 Production','TERTANGGUH':'⚠️ Tertangguh','BARANG SAMPAI':'📦 Barang sampai','BATAL':'✖️ Batal'};
   R.pesanan.forEach((o,i)=>{
-    h+='<div class="card kad '+o.papar+'"><div class="tt"><span>'+esc(o.produk)+' · '+esc(o.warna)+'</span>'+chip(o.papar)+'</div>'+
-       '<div class="sub">'+esc(o.qty)+' helai · diterima <b>'+esc(o.terima)+'</b> · hantar '+esc(o.tarikh)+'</div>'+
-       '<label>Jangka siap</label><input type="date" value="'+esc(o.siapIso)+'" data-siap="'+i+'">'+
-       '<div class="st4">'+['DALAM PRODUCTION','TERTANGGUH','SELESAI','BATAL'].map(s=>'<button class="'+(o.status===s?'on':'')+'" data-st="'+i+'|'+s+'">'+
-         ({'DALAM PRODUCTION':'🔵 Production','TERTANGGUH':'⚠️ Tertangguh','SELESAI':'✅ Selesai','BATAL':'✖️ Batal'})[s]+'</button>').join('')+'</div>'+
+    const tmp=String(o.id).indexOf('tmp')===0;
+    h+='<div class="card kad '+kls(o.papar)+'"><div class="tt"><span>'+esc(o.produk)+' · '+esc(o.warna)+'</span>'+chip(o.papar)+'</div>'+
+       '<div class="sub">'+esc(o.qty)+' helai · diterima <b>'+esc(o.terima)+'</b> · hantar '+esc(o.tarikh)+'</div>';
+    if(o.papar==='BELUM SCAN') h+='<div class="amaran">🔴 Barang dah sampai '+esc(o.hari)+' hari tapi belum di-scan.<br>Hubungi manager inventory: scan STOCK IN segera.</div>';
+    else if(o.papar==='SAMPAI') h+='<div class="amaran oren">🟠 Barang dah sampai — perlu scan STOCK IN. Selesai sendiri bila 90% di-scan.</div>';
+    if(tmp){ h+='<div class="kecil" style="margin-top:8px">⏳ Sedang disimpan…</div></div>'; return; }
+    h+='<label>Jangka siap</label><input type="date" value="'+esc(o.siapIso)+'" data-siap="'+i+'">'+
+       '<div class="st4">'+Object.keys(NAMA).map(s=>'<button class="'+(o.status===s?'on':'')+'" data-st="'+i+'|'+s+'">'+NAMA[s]+'</button>').join('')+'</div>'+
        '<label>Catatan (cth: kain lambat sampai)</label><div class="dua"><input value="'+esc(o.catatan)+'" id="cat'+i+'" maxlength="300">'+
        '<button class="btn" style="width:auto;margin-top:0;padding:10px 14px;font-size:14px" data-cat="'+i+'">Simpan</button></div></div>';
   });
@@ -348,8 +372,8 @@ function lukis(){
 // tekan dua kali untuk tindakan penting
 function sahkan(btn,kunci,teksAsal,fn){
   if(sahT[kunci]){ clearTimeout(sahT[kunci]); delete sahT[kunci]; fn(); return; }
-  btn.textContent='Tekan sekali lagi untuk sahkan'; btn.style.background='#e69500';
-  sahT[kunci]=setTimeout(()=>{ delete sahT[kunci]; btn.textContent=teksAsal; btn.style.background=''; },4000);
+  btn.textContent='Tekan lagi untuk sahkan'; btn.style.background='#e69500'; btn.style.color='#fff';
+  sahT[kunci]=setTimeout(()=>{ delete sahT[kunci]; btn.textContent=teksAsal; btn.style.background=''; btn.style.color=''; },4000);
 }
 function salin(teks){
   const ok=()=>{ bip(1320,100,1); getar(80); flash('ok','📋 DISALIN','Tampal dalam WhatsApp tailor.',1300); };
@@ -359,21 +383,29 @@ function salinLama(teks,ok){
   const t=document.createElement('textarea'); t.value=teks; t.style.position='fixed'; t.style.opacity='0'; document.body.appendChild(t);
   t.select(); try{ document.execCommand('copy'); ok(); }catch(e){ flash('bad','❌','Tak dapat salin. Tekan lama pada teks untuk salin.',2500); } document.body.removeChild(t);
 }
+function hariIni(){ const d=new Date(); return ('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'/'+d.getFullYear(); }
 $('rIsi').addEventListener('click',e=>{
   const b=e.target.closest('[data-buka],[data-salin],[data-hantar],[data-st],[data-cat]'); if(!b||!RS) return;
   const d=b.dataset;
   if(d.buka!=null){ const w=$('w'+d.buka); w.style.display=w.style.display==='none'?'block':'none'; return; }
   if(d.salin!=null){ salin(RS.draf[+d.salin].teks); return; }
   if(d.hantar!=null){ const D=RS.draf[+d.hantar];
-    sahkan(b,'h'+d.hantar,'✅ Dah Hantar',()=>tindakan('hantarProduction',{p:D.p},esc(D.p)+'<br>direkod DALAM PRODUCTION')); return; }
+    sahkan(b,'h'+D.p,'✅ Dah Hantar',()=>tindakan('hantarProduction',{p:D.p},esc(D.p)+'<br>direkod DALAM PRODUCTION',()=>{
+      RS.draf=RS.draf.filter(x=>x.p!==D.p);
+      (D.items||[]).forEach(it=>RS.pesanan.push({id:'tmp'+Math.random(),produk:D.p,warna:it.w,qty:it.qty,terima:0,tarikh:hariIni(),papar:'PRODUCTION',status:'DALAM PRODUCTION'}));
+      const p=RS.produk.find(x=>x.p===D.p); if(p){ p.st='PRODUCTION'; p.warna.forEach(w=>{ if((D.items||[]).some(it=>it.w===w.w)){ w.st='PRODUCTION'; w.pesan=(D.items.find(it=>it.w===w.w)||{}).qty; } }); }
+    })); return; }
   if(d.st!=null){ const [i,s]=d.st.split('|'); const o=RS.pesanan[+i]; if(o.status===s) return;
-    const buat=()=>tindakan('kemasPesanan',{id:o.id,medan:'status',nilai:s},esc(o.warna)+': '+esc(s));
-    if(s==='SELESAI'||s==='BATAL') sahkan(b,'s'+i+s,b.textContent,buat); else buat(); return; }
-  if(d.cat!=null){ const o=RS.pesanan[+d.cat]; tindakan('kemasPesanan',{id:o.id,medan:'catatan',nilai:$('cat'+d.cat).value},'Catatan disimpan'); }
+    const papar={'DALAM PRODUCTION':'PRODUCTION','TERTANGGUH':'TERTANGGUH','BARANG SAMPAI':'SAMPAI'}[s];
+    const buat=()=>tindakan('kemasPesanan',{id:o.id,medan:'status',nilai:s},esc(o.warna)+': '+esc(s),()=>{
+      if(s==='BATAL') RS.pesanan.splice(+i,1); else { o.status=s; o.papar=papar; o.hari=0; } });
+    if(s==='BATAL'||s==='BARANG SAMPAI') sahkan(b,'s'+o.id+s,b.textContent,buat); else buat(); return; }
+  if(d.cat!=null){ const o=RS.pesanan[+d.cat]; const v=$('cat'+d.cat).value; tindakan('kemasPesanan',{id:o.id,medan:'catatan',nilai:v},'Catatan disimpan',()=>{ o.catatan=v; }); }
 });
 $('rIsi').addEventListener('change',e=>{
   const d=e.target.dataset; if(d.siap==null||!e.target.value) return;
-  const o=RS.pesanan[+d.siap]; tindakan('kemasPesanan',{id:o.id,medan:'siap',nilai:e.target.value},'Jangka siap dikemas kini');
+  const o=RS.pesanan[+d.siap]; const v=e.target.value;
+  tindakan('kemasPesanan',{id:o.id,medan:'siap',nilai:v},'Jangka siap dikemas kini',()=>{ o.siapIso=v; });
 });
 </script>
 </body>
