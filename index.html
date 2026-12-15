@@ -144,14 +144,17 @@ function kemasStatus(){ $('kira').textContent=berjaya+' berjaya'+(BARIS.length?'
 
 // ---- isyarat ----
 function bip(freq,ms,kali){
-  try{ if(!audio) return;
+  try{ if(!audio) return; if(audio.state!=='running') audio.resume();
     for(let i=0;i<(kali||1);i++){
       const o=audio.createOscillator(), g=audio.createGain(), t=audio.currentTime+i*(ms/1000+0.08);
       o.frequency.value=freq; o.type='square'; g.gain.value=0.25;
       o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t+ms/1000);
     }}catch(e){}
 }
-function getar(p){ try{ if(navigator.vibrate) navigator.vibrate(p); }catch(e){} }
+function getar(p){}   // getaran dimatikan (jimat bateri) — isyarat guna bunyi sahaja
+// bunyi kadang-kadang 'tidur' bila skrin dikunci / app ditutup sekejap: hidupkan semula
+['click','touchstart','keydown'].forEach(ev=>document.addEventListener(ev,()=>{ try{ if(audio&&audio.state!=='running') audio.resume(); }catch(e){} },true));
+document.addEventListener('visibilitychange',()=>{ try{ if(!document.hidden&&audio) audio.resume(); }catch(e){} });
 let flashT=null;
 function flash(jenis,tajuk,mesej,ms){
   const f=$('flash'); f.className=jenis; $('fT').textContent=tajuk; $('fM').innerHTML=mesej;
@@ -245,10 +248,21 @@ window.addEventListener('online',hantarBaris);
 function dikesan(teks,dariScanner){
   teks=String(teks||'').trim().toUpperCase(); if(!teks) return;
   const now=Date.now();
-  if(!dariScanner && teks===akhirKod && now-akhirMasa<3000) return;      // kamera: elak scan berganda
   akhirKod=teks; akhirMasa=now;
   $('kod').value=teks; tunjuk(teks);
   if($('auto').checked) hantar(teks); else { bip(988,60,1); getar(40); }
+}
+// ---- kamera: satu QR dikira SEKALI selagi kamera masih nampak QR itu ----
+// Kamera baca ~15 kali sesaat. QR yang sama hanya dikira semula selepas kamera
+// tidak nampak QR itu sekurang-kurangnya 1.5 saat (alihkan phone, kemudian scan semula).
+let kamKod='', kamMasa=0;
+function dikesanKamera(teks){
+  teks=String(teks||'').trim().toUpperCase(); if(!teks) return;
+  const now=Date.now();
+  const masihNampak = teks===kamKod && now-kamMasa<1500;
+  kamKod=teks; kamMasa=now;              // dikemas kini setiap bacaan: pegang lama = tetap satu
+  if(masihNampak) return;
+  dikesan(teks,true);
 }
 function mulaKamera(){
   try{
@@ -256,14 +270,14 @@ function mulaKamera(){
                                        experimentalFeatures:{useBarCodeDetectorIfSupported:true},verbose:false});
     scanner.start({facingMode:'environment'},
       {fps:15,qrbox:(w,h)=>({width:Math.floor(w*0.9),height:Math.floor(Math.min(h*0.5,180))}),aspectRatio:1.333},
-      dikesan,()=>{})
+      dikesanKamera,()=>{})
      .catch(e=>{ $('reader').style.display='none'; $('fotoBox').style.display='block'; });
   }catch(e){ $('reader').style.display='none'; $('fotoBox').style.display='block'; }
 }
 $('foto').addEventListener('change',e=>{
   const f=e.target.files[0]; if(!f) return;
   const s=new Html5Qrcode('reader');
-  s.scanFile(f,false).then(t=>{akhirKod='';dikesan(t);})
+  s.scanFile(f,false).then(t=>{dikesan(t,true);})
    .catch(()=>{bip(220,250,2);flash('bad','❌ TAK TERBACA','Barcode tak dapat dibaca dari gambar. Cuba lagi, dekatkan sedikit.',2500);});
   e.target.value='';
 });
