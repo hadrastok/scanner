@@ -36,7 +36,7 @@
   #foto{display:none}
   body{padding-bottom:74px}
   #nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#fff;border-top:1px solid #ccc;z-index:50}
-  #nav button{flex:1;padding:12px 0 14px;font-size:16px;font-weight:bold;border:0;background:#fff;color:#777}
+  #nav button{flex:1;padding:12px 0 14px;font-size:15px;font-weight:bold;border:0;background:#fff;color:#777}
   #nav button.on{color:#1F4E78;border-top:4px solid #1F4E78}
   #vRestock{display:none}
   .rTop{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#555;margin-top:6px}
@@ -113,7 +113,17 @@
   <div id="rIsi"></div>
 </div>
 
-<div id="nav"><button id="nScan" class="on" onclick="tab('S')">📷 Scan</button><button id="nRes" onclick="tab('R')">📦 Restock</button></div>
+<div class="wrap" id="vInv" style="display:none">
+  <div id="pinIBox" class="card" style="display:none">
+    <b>Tab Inventori untuk manager inventori</b><br><span class="kecil">Masukkan PIN inventori</span>
+    <input id="pinI" type="password" inputmode="numeric" placeholder="PIN inventori" style="margin-top:8px;text-align:center;font-size:20px">
+    <div id="pinIErr" class="err" style="min-height:18px;margin-top:6px"></div>
+    <button class="btn" onclick="masukI()">BUKA INVENTORI</button>
+  </div>
+  <div id="iIsi"></div>
+</div>
+
+<div id="nav"><button id="nScan" class="on" onclick="tab('S')">📷 Scan</button><button id="nInv" onclick="tab('I')">📋 Inventori</button><button id="nRes" onclick="tab('R')">📦 Restock</button></div>
 
 <script>
 const API='https://script.google.com/macros/s/AKfycbw4VSnwBcC_oEk2D2IkJ0p5MV6TxI3VsRDDFEUAu9N3qLcyPtgFXXwae2hGE8xAxEHu/exec';
@@ -157,6 +167,7 @@ function mula(){
       try{localStorage.setItem('pin',PIN);}catch(e){}
       PRODUK=j.produk; $('pinErr').textContent='';
       if(j.manager){ PINM=PIN; try{localStorage.setItem('pinM',PIN);}catch(e){} }
+      if(j.inventori){ PINI=PIN; try{localStorage.setItem('pinI',PIN);}catch(e){} }
       $('info').textContent=Object.keys(PRODUK).length+' produk sedia. Halakan kamera ke barcode.';
       $('mula').style.display='none';
       mulaKamera(); hantarBaris();
@@ -278,13 +289,15 @@ kemasStatus();
 let TAB='S', PINM='', RS=null, sahT={}, BARIS_M=Promise.resolve(), sibuk=0;
 try{ PINM=localStorage.getItem('pinM')||''; }catch(e){}
 function tab(t){
-  TAB=t; $('vScan').style.display=t==='S'?'block':'none'; $('vRestock').style.display=t==='R'?'block':'none';
-  $('nScan').className=t==='S'?'on':''; $('nRes').className=t==='R'?'on':'';
-  $('tajuk').textContent=t==='S'?'Scanner Stok':'Restock';
+  const dulu=TAB; TAB=t;
+  $('vScan').style.display=t==='S'?'block':'none'; $('vRestock').style.display=t==='R'?'block':'none'; $('vInv').style.display=t==='I'?'block':'none';
+  $('nScan').className=t==='S'?'on':''; $('nRes').className=t==='R'?'on':''; $('nInv').className=t==='I'?'on':'';
+  $('tajuk').textContent={S:'Scanner Stok',R:'Restock',I:'Inventori'}[t];
   $('kira').style.display=t==='S'?'':'none';
-  try{ if(scanner){ if(t==='R') scanner.pause(true); else scanner.resume(); } }catch(e){}
+  try{ if(scanner){ if(t!=='S'&&dulu==='S') scanner.pause(true); else if(t==='S'&&dulu!=='S') scanner.resume(); } }catch(e){}
   window.scrollTo(0,0);
-  if(t==='R'){ if(!PINM){ $('pinMBox').style.display='block'; $('rIsi').innerHTML=''; } else if(!RS) muatRestock(false,true); }
+  if(t==='R'){ if(!PINM){ $('pinMBox').style.display='block'; $('rIsi').innerHTML=''; } else if(!RS) muatRestock(false,true); else lukis(); }
+  if(t==='I'){ if(!PINI){ $('pinIBox').style.display='block'; $('iIsi').innerHTML=''; } else if(!IV) muatI(true); else lukisI(); }
 }
 function apiM(action,data){
   return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({action:action,pin:PINM},data||{}))})
@@ -361,6 +374,7 @@ function lukis(){
        '<div class="sub">'+esc(o.qty)+' helai · diterima <b>'+esc(o.terima)+'</b> · hantar '+esc(o.tarikh)+'</div>';
     if(o.papar==='BELUM SCAN') h+='<div class="amaran">🔴 Barang dah sampai '+esc(o.hari)+' hari tapi belum di-scan.<br>Hubungi manager inventory: scan STOCK IN segera.</div>';
     else if(o.papar==='SAMPAI') h+='<div class="amaran oren">🟠 Barang dah sampai — perlu scan STOCK IN. Selesai sendiri bila 90% di-scan.</div>';
+    if(o.status==='BARANG SAMPAI') h+='<div class="kecil" style="margin-top:6px">Disahkan: Production '+(/Production/.test(o.oleh||'')?'✅':'—')+' · Inventori '+(/Inventori/.test(o.oleh||'')?'✅':'—')+'</div>';
     if(tmp){ h+='<div class="kecil" style="margin-top:8px">⏳ Sedang disimpan…</div></div>'; return; }
     h+='<label>Jangka siap</label><input type="date" value="'+esc(o.siapIso)+'" data-siap="'+i+'">'+
        '<div class="st4">'+Object.keys(NAMA).map(s=>'<button class="'+(o.status===s?'on':'')+'" data-st="'+i+'|'+s+'">'+NAMA[s]+'</button>').join('')+'</div>'+
@@ -398,7 +412,7 @@ $('rIsi').addEventListener('click',e=>{
   if(d.st!=null){ const [i,s]=d.st.split('|'); const o=RS.pesanan[+i]; if(o.status===s) return;
     const papar={'DALAM PRODUCTION':'PRODUCTION','TERTANGGUH':'TERTANGGUH','BARANG SAMPAI':'SAMPAI'}[s];
     const buat=()=>tindakan('kemasPesanan',{id:o.id,medan:'status',nilai:s},esc(o.warna)+': '+esc(s),()=>{
-      if(s==='BATAL') RS.pesanan.splice(+i,1); else { o.status=s; o.papar=papar; o.hari=0; } });
+      if(s==='BATAL') RS.pesanan.splice(+i,1); else { o.status=s; o.papar=papar; o.hari=0; if(s==='BARANG SAMPAI'&&!/Production/.test(o.oleh||'')) o.oleh=(o.oleh?o.oleh+', ':'')+'Production'; } IV=null; });
     if(s==='BATAL'||s==='BARANG SAMPAI') sahkan(b,'s'+o.id+s,b.textContent,buat); else buat(); return; }
   if(d.cat!=null){ const o=RS.pesanan[+d.cat]; const v=$('cat'+d.cat).value; tindakan('kemasPesanan',{id:o.id,medan:'catatan',nilai:v},'Catatan disimpan',()=>{ o.catatan=v; }); }
 });
@@ -406,6 +420,121 @@ $('rIsi').addEventListener('change',e=>{
   const d=e.target.dataset; if(d.siap==null||!e.target.value) return;
   const o=RS.pesanan[+d.siap]; const v=e.target.value;
   tindakan('kemasPesanan',{id:o.id,medan:'siap',nilai:v},'Jangka siap dikemas kini',()=>{ o.siapIso=v; });
+});
+
+// ================= TAB INVENTORI (manager inventori) =================
+let PINI='', IV=null, BARIS_I=Promise.resolve();
+try{ PINI=localStorage.getItem('pinI')||''; }catch(e){}
+function apiI(action,data){
+  return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body:JSON.stringify(Object.assign({action:action,pin:PINI,nama:namaI()},data||{}))})
+    .then(r=>r.json()).then(j=>{ if(!j.ok) throw new Error(j.error||'Ralat server'); return j; });
+}
+function namaI(){ const el=$('namaI'); const v=(el&&el.value.trim())||($('staf')&&$('staf').value.trim())||''; try{ if(el&&el.value.trim()) localStorage.setItem('namaI',el.value.trim()); }catch(e){} return v; }
+function masukI(){ PINI=$('pinI').value.trim(); $('pinIErr').textContent='Menyemak…'; muatI(true); }
+function gagalI(e){
+  if(/PIN/.test(e.message)){ PINI=''; try{localStorage.removeItem('pinI');}catch(_){}
+    $('pinIBox').style.display='block'; $('pinIErr').textContent='PIN inventori salah. Cuba lagi.'; $('iIsi').innerHTML=''; flash('','','',1); return; }
+  bip(220,250,2); flash('bad','❌ TAK DISIMPAN',esc(e.message),3500);
+}
+function muatI(penuh){
+  if(penuh||!IV) flash('wait','⏳','Memuatkan inventori…',0); else bannerSibuk(1);
+  apiI('inventori').then(j=>{
+    try{localStorage.setItem('pinI',PINI);}catch(e){}
+    $('pinIBox').style.display='none'; $('pinIErr').textContent='';
+    IV=j.inventori; lukisI(); flash('','','',1);
+  }).catch(gagalI).finally(()=>{ if(!(penuh||!IV)) bannerSibuk(-1); });
+}
+function lukisI(){
+  const V=IV; let namaSimpan=''; try{ namaSimpan=localStorage.getItem('namaI')||''; }catch(e){}
+  let h='<div class="rTop"><span>Kemas kini: '+esc(V.masa)+'</span><button onclick="muatI()">🔄 Segarkan</button></div>'+
+    '<div id="rSibuk" class="kecil" style="display:'+(sibuk?'block':'none')+';background:#fff3cd;border-radius:8px;padding:6px 10px;margin-top:6px">⏳ Menyimpan ke sistem… boleh teruskan kerja</div>'+
+    '<label>Nama manager inventori</label><input id="namaI" value="'+esc(namaSimpan||($('staf')?$('staf').value:''))+'" placeholder="cth: Siti">';
+  const sampai=V.pesanan.filter(o=>o.papar==='BELUM SCAN'||o.papar==='SAMPAI');
+  const belum=sampai.filter(o=>o.papar==='BELUM SCAN');
+  // 1. perlu tindakan
+  if(belum.length||V.semak.length){
+    h+='<div class="card kad BELUMSCAN"><b>🔴 Perlu tindakan</b><div class="sub">'+
+      (belum.length?'• '+belum.length+' pesanan dah sampai tapi belum di-scan. Scan STOCK IN segera.<br>':'')+
+      (V.semak.length?'• '+V.semak.length+' SKU stok negatif / belum selaras. Kira stok fizikal.':'')+'</div></div>';
+  }
+  // 2. barang dari tailor
+  h+='<h3>🚚 Barang dari tailor</h3>';
+  if(!V.pesanan.length) h+='<div class="card">Tiada pesanan di tailor.</div>';
+  V.pesanan.forEach((o,i)=>{
+    const oleh=String(o.oleh||''); const sP=/Production/.test(oleh), sI=/Inventori/.test(oleh);
+    h+='<div class="card kad '+kls(o.papar)+'"><div class="tt"><span>'+esc(o.produk)+' · '+esc(o.warna)+'</span>'+chip(o.papar)+'</div>'+
+       '<div class="sub">'+esc(o.qty)+' helai · di-scan masuk <b>'+esc(o.terima)+'</b> · hantar '+esc(o.tarikh)+(o.siap?' · jangka siap '+esc(o.siap):'')+'</div>';
+    if(o.papar==='BELUM SCAN') h+='<div class="amaran">🔴 Dah sampai '+esc(o.hari)+' hari tapi belum di-scan. Scan STOCK IN segera.</div>';
+    else if(o.papar==='SAMPAI') h+='<div class="amaran oren">🟠 Dah sampai — scan STOCK IN. Selesai sendiri bila 90% di-scan.</div>';
+    if(o.status==='BARANG SAMPAI') h+='<div class="kecil" style="margin-top:6px">Disahkan: Production '+(sP?'✅':'—')+' · Inventori '+(sI?'✅':'—')+'</div>';
+    if(String(o.id).indexOf('tmp')===0) h+='<div class="kecil">⏳ Sedang disimpan…</div>';
+    else if(!sI) h+='<button class="btn" style="background:#e67e00" data-terima="'+i+'">📦 '+(o.status==='BARANG SAMPAI'?'Sahkan terima':'Terima barang')+'</button>';
+    h+='</div>';
+  });
+  // 3. kira stok
+  h+='<h3>🔢 Kira stok fizikal</h3><div class="card" id="kiraKad"><label>Barcode (scan / taip, kemudian Enter)</label>'+
+     '<input id="kiraKod" autocapitalize="characters" placeholder="cth: KWF-BLK-S">'+
+     '<label>Kiraan sebenar di rak</label><input id="kiraQty" type="number" inputmode="numeric" min="0" placeholder="cth: 12">'+
+     '<button class="btn" id="kiraBtn">💾 Simpan kiraan</button><div id="kiraHasil"></div></div>';
+  // 4. stok negatif
+  h+='<h3>⚠️ Stok negatif / belum selaras</h3>';
+  if(!V.semak.length) h+='<div class="card">✅ Tiada. Semua stok selaras.</div>';
+  V.semak.forEach((x,i)=>{
+    h+='<div class="card kad SEGERA"><div class="tt"><span>'+esc(x.nama||x.kod)+'</span><span class="chip SEGERA">Baki '+esc(x.baki)+'</span></div>'+
+       '<div class="sub">'+esc(x.kod)+' · '+esc(x.kes)+' kes · '+esc(x.keluar)+' helai keluar'+(x.akhir?' · terakhir '+esc(x.akhir):'')+(x.staf?' ('+esc(x.staf)+')':'')+'</div>'+
+       '<button class="btn" data-kira="'+i+'">🔢 Kira sekarang</button></div>';
+  });
+  // 5. semak baki
+  h+='<h3>🔍 Semak baki</h3><div class="card"><label>Barcode (scan / taip, kemudian Enter)</label>'+
+     '<input id="cariKod" autocapitalize="characters" placeholder="cth: KWF-BLK-S"><div id="cariHasil"></div></div>';
+  // 6. kehilangan
+  h+='<h3>📉 Kehilangan bulan '+esc(V.bulan)+'</h3><div class="card"><b>'+esc(V.hilang.qty)+' helai · RM '+Number(V.hilang.rm||0).toFixed(2)+'</b>';
+  if(V.hilang.top.length) h+='<div class="kecil" style="margin-top:6px">'+V.hilang.top.map(x=>esc(x.nama||x.kod)+': '+esc(x.qty)+' helai'+(x.rm?' (RM '+Number(x.rm).toFixed(2)+')':'')).join('<br>')+'</div>';
+  else h+='<div class="kecil">Tiada kehilangan direkod bulan ini.</div>';
+  h+='</div>';
+  $('iIsi').innerHTML=h;
+}
+function kiraSimpan(){
+  const kod=$('kiraKod').value.trim().toUpperCase(), q=$('kiraQty').value.trim();
+  if(!kod){ $('kiraKod').focus(); return; }
+  if(q===''||!/^\d+$/.test(q)){ $('kiraQty').focus(); flash('bad','❌','Taip kiraan sebenar (nombor).',1500); return; }
+  if(!namaI()){ $('namaI').focus(); flash('bad','❌','Isi nama manager dulu.',1500); return; }
+  $('kiraBtn').disabled=true; $('kiraHasil').innerHTML='<div class="kecil">⏳ Menyimpan…</div>';
+  apiI('kiraStok',{kod:kod,kiraan:Number(q)}).then(j=>{
+    const k=j.kira, warna=k.beza<0?'#cc0000':(k.beza>0?'#1e7e34':'#3d85c6');
+    $('kiraHasil').innerHTML='<div class="amaran" style="background:'+warna+'">'+esc(k.nama)+'<br>Sistem '+esc(k.sistem)+' → kiraan '+esc(k.fizikal)+'<br>'+
+      (k.beza<0?'📉 KEHILANGAN '+esc(-k.beza)+' helai (direkod)':k.beza>0?'📈 Pelarasan masuk +'+esc(k.beza):'✅ TEPAT')+'</div>';
+    bip(k.beza<0?440:1320,150,1); getar(100);
+    $('kiraKod').value=''; $('kiraQty').value=''; $('kiraKod').focus();
+    if(IV){ IV.semak=IV.semak.filter(x=>x.kod!==k.kod); }
+  }).catch(e=>{ $('kiraHasil').innerHTML=''; gagalI(e); }).finally(()=>{ const b=$('kiraBtn'); if(b) b.disabled=false; });
+}
+function cariBaki(){
+  const kod=$('cariKod').value.trim().toUpperCase(); if(!kod) return;
+  $('cariHasil').innerHTML='<div class="kecil">⏳ Menyemak…</div>';
+  api('produk').then(j=>{ PRODUK=j.produk; const p=PRODUK[kod];
+    $('cariHasil').innerHTML=p?'<div class="amaran" style="background:#1F4E78">'+esc(p.nama)+' '+esc(p.warna)+' '+esc(p.saiz)+'<br>Baki sistem: '+esc(p.baki)+' helai</div>'
+      :'<div class="amaran">❌ Barcode belum daftar: '+esc(kod)+'</div>';
+    $('cariKod').select();
+  }).catch(e=>{ $('cariHasil').innerHTML='<div class="amaran">❌ '+esc(e.message)+'</div>'; });
+}
+$('iIsi').addEventListener('keydown',e=>{
+  if(e.key!=='Enter') return;
+  if(e.target.id==='kiraKod'){ e.preventDefault(); $('kiraKod').value=$('kiraKod').value.trim().toUpperCase(); $('kiraQty').focus(); }
+  else if(e.target.id==='kiraQty'){ e.preventDefault(); kiraSimpan(); }
+  else if(e.target.id==='cariKod'){ e.preventDefault(); cariBaki(); }
+});
+$('iIsi').addEventListener('click',e=>{
+  const b=e.target.closest('[data-terima],[data-kira],#kiraBtn'); if(!b||!IV) return;
+  if(b.id==='kiraBtn'){ kiraSimpan(); return; }
+  if(b.dataset.kira!=null){ const x=IV.semak[+b.dataset.kira]; $('kiraKod').value=x.kod; $('kiraKad').scrollIntoView({behavior:'smooth'}); setTimeout(()=>$('kiraQty').focus(),300); return; }
+  if(b.dataset.terima!=null){ const o=IV.pesanan[+b.dataset.terima];
+    sahkan(b,'t'+o.id,b.textContent,()=>{
+      o.status='BARANG SAMPAI'; if(o.papar!=='BELUM SCAN') o.papar='SAMPAI'; o.oleh=(o.oleh?o.oleh+', ':'')+'Inventori'; lukisI();
+      bip(1320,100,1); getar(80); flash('ok','✅',esc(o.warna)+': diterima di gudang',700); bannerSibuk(1);
+      BARIS_I=BARIS_I.then(()=>apiI('terimaBarang',{id:o.id}).then(j=>{ IV=j.inventori; RS=null; if(sibuk<=1) lukisI(); }).catch(e=>{ gagalI(e); muatI(); })).finally(()=>bannerSibuk(-1));
+    }); }
 });
 </script>
 </body>
