@@ -64,7 +64,7 @@
     <input type="file" id="foto" accept="image/*" capture="environment">
   </div>
   <label>Atau taip barcode</label>
-  <input id="kod" placeholder="cth: KWF-BLK-S" autocapitalize="characters" oninput="tunjuk(this.value)">
+  <input id="kod" placeholder="Scanner tangan: klik sini & scan · atau taip kod" autocapitalize="characters" oninput="tunjuk(this.value)">
   <div class="card" id="info">Memuatkan senarai produk…</div>
   <button class="btn" id="simpanBtn" onclick="hantar(document.getElementById('kod').value)" disabled>SIMPAN</button>
   <div class="card"><b>Rekod terkini</b><ul id="log"></ul></div>
@@ -185,9 +185,10 @@ function hantarBaris(){
 setInterval(hantarBaris,10000);
 window.addEventListener('online',hantarBaris);
 
-function dikesan(teks){
+function dikesan(teks,dariScanner){
+  teks=String(teks||'').trim().toUpperCase(); if(!teks) return;
   const now=Date.now();
-  if(teks===akhirKod && now-akhirMasa<3000) return;      // elak scan berganda
+  if(!dariScanner && teks===akhirKod && now-akhirMasa<3000) return;      // kamera: elak scan berganda
   akhirKod=teks; akhirMasa=now;
   $('kod').value=teks; tunjuk(teks);
   if($('auto').checked) hantar(teks); else { bip(988,60,1); getar(40); }
@@ -208,6 +209,22 @@ $('foto').addEventListener('change',e=>{
   s.scanFile(f,false).then(t=>{akhirKod='';dikesan(t);})
    .catch(()=>{bip(220,250,2);flash('bad','❌ TAK TERBACA','Barcode tak dapat dibaca dari gambar. Cuba lagi, dekatkan sedikit.',2500);});
   e.target.value='';
+});
+// ---- scanner tangan USB / Bluetooth (bertindak sebagai papan kekunci, hantar Enter) ----
+// Scan terus disimpan tanpa tekan butang. Scan barang sama berulang kali dibenarkan.
+let bufScan='', masaKekunci=0;
+$('kod').addEventListener('keydown',e=>{
+  if(e.key==='Enter'){ e.preventDefault(); const v=$('kod').value; bufScan=''; dikesan(v,true); $('kod').focus(); }
+});
+document.addEventListener('keydown',e=>{
+  const t=e.target, tag=(t&&t.tagName)||'';
+  if(t===$('kod') || ((tag==='INPUT'||tag==='TEXTAREA') && t!==document.body)) return;  // sedang menaip dalam kotak lain
+  if($('mula').style.display!=='none') return;
+  const now=Date.now();
+  if(now-masaKekunci>100) bufScan='';          // scanner menaip sangat laju; tekanan perlahan = bukan scanner
+  masaKekunci=now;
+  if(e.key==='Enter'){ if(bufScan.length>=3){ e.preventDefault(); dikesan(bufScan,true); } bufScan=''; return; }
+  if(e.key.length===1) bufScan+=e.key;
 });
 kemasStatus();
 </script>
