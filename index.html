@@ -265,8 +265,15 @@ function hantarBaris(){
 setInterval(hantarBaris,10000);
 window.addEventListener('online',hantarBaris);
 
+// Padankan kod tanpa sengkang/ruang: KWFBLKS -> KWF-BLK-S (jika wujud dalam senarai produk)
+function normKod(t){
+  t=String(t||'').trim().toUpperCase(); if(!t||PRODUK[t]) return t;
+  const ringkas=t.replace(/[^A-Z0-9]/g,'');
+  for(const k in PRODUK){ if(k.replace(/[^A-Z0-9]/g,'')===ringkas) return k; }
+  return t;
+}
 function dikesan(teks,dariScanner){
-  teks=String(teks||'').trim().toUpperCase(); if(!teks) return;
+  teks=normKod(teks); if(!teks) return;
   const now=Date.now();
   akhirKod=teks; akhirMasa=now;
   $('kod').value=teks; tunjuk(teks);
@@ -535,10 +542,10 @@ function lukisI(){
     h+='</div>';
   });
   // 3. kira stok
-  h+='<h3>🔢 Kira stok fizikal</h3><div class="card" id="kiraKad"><label>Barcode (scan / taip, kemudian Enter)</label>'+
-     '<input id="kiraKod" autocapitalize="characters" placeholder="cth: KWF-BLK-S">'+
-     '<label>Kiraan sebenar di rak</label><input id="kiraQty" type="number" inputmode="numeric" min="0" placeholder="cth: 12">'+
-     '<button class="btn" id="kiraBtn">💾 Simpan kiraan</button><div id="kiraHasil"></div></div>';
+  h+='<h3>🔢 Kira stok fizikal</h3><form class="card" id="kiraKad" autocomplete="off"><label>Barcode (scan / taip)</label>'+
+     '<input id="kiraKod" autocapitalize="characters" enterkeyhint="next" placeholder="cth: KWF-BLK-S atau KWFBLKS">'+
+     '<label>Kiraan sebenar di rak</label><input id="kiraQty" type="number" inputmode="numeric" enterkeyhint="done" min="0" placeholder="cth: 12">'+
+     '<button type="submit" class="btn" id="kiraBtn">💾 Simpan kiraan</button><div id="kiraHasil"></div></form>';
   // 4. stok negatif
   h+='<h3>⚠️ Stok negatif / belum selaras</h3>';
   if(!V.semak.length) h+='<div class="card">✅ Tiada. Semua stok selaras.</div>';
@@ -548,55 +555,72 @@ function lukisI(){
        '<button class="btn" data-kira="'+i+'">🔢 Kira sekarang</button></div>';
   });
   // 5. semak baki
-  h+='<h3>🔍 Semak baki</h3><div class="card"><label>Barcode (scan / taip, kemudian Enter)</label>'+
-     '<input id="cariKod" autocapitalize="characters" placeholder="cth: KWF-BLK-S"><div id="cariHasil"></div></div>';
+  h+='<h3>🔍 Semak baki</h3><form class="card" id="cariKad" autocomplete="off"><label>Barcode (scan / taip)</label>'+
+     '<div class="baris"><input id="cariKod" autocapitalize="characters" enterkeyhint="search" placeholder="cth: KWF-BLK-S atau KWFBLKS">'+
+     '<button type="submit" class="kecilBtn" style="margin:0;padding:11px 14px">🔍 Semak</button></div><div id="cariHasil"></div></form>';
   // 6. kehilangan
   h+='<h3>📉 Kehilangan bulan '+esc(V.bulan)+'</h3><div class="card"><b>'+esc(V.hilang.qty)+' helai · RM '+Number(V.hilang.rm||0).toFixed(2)+'</b>';
   if(V.hilang.top.length) h+='<div class="kecil" style="margin-top:6px">'+V.hilang.top.map(x=>esc(x.nama||x.kod)+': '+esc(x.qty)+' helai'+(x.rm?' (RM '+Number(x.rm).toFixed(2)+')':'')).join('<br>')+'</div>';
   else h+='<div class="kecil">Tiada kehilangan direkod bulan ini.</div>';
   h+='</div>';
+  (V.hilang.baris||[]).forEach((x,i)=>{
+    h+='<div class="card" style="padding:10px 12px"><div><b>'+esc(x.nama||x.kod)+'</b> · '+esc(x.qty)+' helai'+(x.rm?' · RM '+Number(x.rm).toFixed(2):'')+'</div>'+
+       '<div class="kecil">'+esc(x.kod)+' · '+esc(x.masa)+(x.oleh?' · dikira '+esc(x.oleh):'')+'</div>'+
+       (x.catatan?'<div class="kecil" style="margin-top:4px;color:#1e7e34">📝 '+esc(x.catatan)+'</div>':'')+
+       '<div class="baris"><input id="ch'+i+'" maxlength="300" placeholder="'+(x.catatan?'Tukar catatan':'📝 Catatan siasatan (cth: tersilap scan M sebagai S)')+'">'+
+       '<button class="kecilBtn" style="margin:0" data-ch="'+i+'">Simpan</button></div></div>';
+  });
   $('iIsi').innerHTML=h;
+  if(hasilKira) $('kiraHasil').innerHTML=hasilKira;
   lencana('nInv',(V.notif||[]).length);
   $('iDaftar').style.display='block';
   const sel=$('dfKat'), pilih=sel.value;
   sel.innerHTML='<option value="">— pilih kategori —</option>'+(V.kategori||[]).map(k=>'<option'+(k===pilih?' selected':'')+'>'+esc(k)+'</option>').join('');
 }
+let hasilKira='';
 function kiraSimpan(){
-  const kod=$('kiraKod').value.trim().toUpperCase(), q=$('kiraQty').value.trim();
+  const kod=normKod($('kiraKod').value), q=$('kiraQty').value.trim();
   if(!kod){ $('kiraKod').focus(); return; }
   if(q===''||!/^\d+$/.test(q)){ $('kiraQty').focus(); flash('bad','❌','Taip kiraan sebenar (nombor).',1500); return; }
   if(!namaI()){ $('namaI').focus(); flash('bad','❌','Isi nama manager dulu.',1500); return; }
   $('kiraBtn').disabled=true; $('kiraHasil').innerHTML='<div class="kecil">⏳ Menyimpan…</div>';
   apiI('kiraStok',{kod:kod,kiraan:Number(q)}).then(j=>{
     const k=j.kira, warna=k.beza<0?'#cc0000':(k.beza>0?'#1e7e34':'#3d85c6');
-    $('kiraHasil').innerHTML='<div class="amaran" style="background:'+warna+'">'+esc(k.nama)+'<br>Sistem '+esc(k.sistem)+' → kiraan '+esc(k.fizikal)+'<br>'+
+    const hasil='<div class="amaran" style="background:'+warna+'">'+esc(k.nama)+'<br>Sistem '+esc(k.sistem)+' → kiraan '+esc(k.fizikal)+'<br>'+
       (k.beza<0?'📉 KEHILANGAN '+esc(-k.beza)+' helai (direkod)':k.beza>0?'📈 Pelarasan masuk +'+esc(k.beza):'✅ TEPAT')+'</div>';
-    bip(k.beza<0?440:1320,150,1); getar(100);
-    $('kiraKod').value=''; $('kiraQty').value=''; $('kiraKod').focus();
-    if(IV){ IV.semak=IV.semak.filter(x=>x.kod!==k.kod); }
+    bip(k.beza<0?440:1320,150,1);
+    if(IV){ IV.semak=IV.semak.filter(x=>x.kod!==k.kod); lukisI(); }   // senarai stok negatif terus dikemas kini
+    hasilKira=hasil; $('kiraHasil').innerHTML=hasil; $('kiraKod').focus();
+    if(k.beza<0) muatI();                                               // kehilangan baru: segarkan bahagian kehilangan
   }).catch(e=>{ $('kiraHasil').innerHTML=''; gagalI(e); }).finally(()=>{ const b=$('kiraBtn'); if(b) b.disabled=false; });
 }
 function cariBaki(){
-  const kod=$('cariKod').value.trim().toUpperCase(); if(!kod) return;
+  if(!$('cariKod').value.trim()) return;
   $('cariHasil').innerHTML='<div class="kecil">⏳ Menyemak…</div>';
-  api('produk').then(j=>{ PRODUK=j.produk; const p=PRODUK[kod];
+  api('produk').then(j=>{ PRODUK=j.produk; const kod=normKod($('cariKod').value); $('cariKod').value=kod; const p=PRODUK[kod];
     $('cariHasil').innerHTML=p?'<div class="amaran" style="background:#1F4E78">'+esc(p.nama)+' '+esc(p.warna)+' '+esc(p.saiz)+'<br>Baki sistem: '+esc(p.baki)+' helai</div>'
       :'<div class="amaran">❌ Barcode belum daftar: '+esc(kod)+'</div>';
     $('cariKod').select();
   }).catch(e=>{ $('cariHasil').innerHTML='<div class="amaran">❌ '+esc(e.message)+'</div>'; });
 }
-$('iIsi').addEventListener('keydown',e=>{
-  if(e.key!=='Enter') return;
-  if(e.target.id==='kiraKod'){ e.preventDefault(); $('kiraKod').value=$('kiraKod').value.trim().toUpperCase(); $('kiraQty').focus(); }
-  else if(e.target.id==='kiraQty'){ e.preventDefault(); kiraSimpan(); }
-  else if(e.target.id==='cariKod'){ e.preventDefault(); cariBaki(); }
+// Enter (scanner) & butang Go/Enter papan kekunci phone: dihantar sebagai 'submit' borang
+$('iIsi').addEventListener('submit',e=>{
+  e.preventDefault();
+  if(e.target.id==='cariKad'){ cariBaki(); return; }
+  if(e.target.id==='kiraKad'){
+    if(!$('kiraKod').value.trim()){ $('kiraKod').focus(); return; }
+    if(document.activeElement===$('kiraKod')||$('kiraQty').value.trim()===''){ $('kiraKod').value=normKod($('kiraKod').value); $('kiraQty').focus(); return; }
+    kiraSimpan();
+  }
 });
 $('iIsi').addEventListener('click',e=>{
-  const b=e.target.closest('[data-terima],[data-kira],#kiraBtn,[data-ns],[data-xl]'); if(!b||!IV) return;
+  const b=e.target.closest('[data-terima],[data-kira],[data-ns],[data-xl],[data-ch]'); if(!b||!IV) return;
+  if(b.dataset.ch!=null){ const x=IV.hilang.baris[+b.dataset.ch], v=$('ch'+b.dataset.ch).value.trim(); if(!v){ $('ch'+b.dataset.ch).focus(); return; }
+    b.disabled=true; apiI('catatanHilang',{baris:x.baris,kod:x.kod,catatan:v}).then(j=>{ IV=j.inventori; lukisI(); bip(1320,100,1); flash('ok','📝 DISIMPAN','Catatan siasatan disimpan.',1200); })
+      .catch(e=>{ b.disabled=false; gagalI(e); }); return; }
   if(b.dataset.xl!=null){ const n=IV.notif[+b.dataset.xl]; if(n&&n.data) excelLabel(n.data.label,n.data.nama); return; }
   if(b.dataset.ns!=null){ const id=b.dataset.ns; IV.notif=IV.notif.filter(x=>x.id!==id); lukisI(); bannerSibuk(1);
     BARIS_I=BARIS_I.then(()=>apiI('notifSelesai',{id:id}).then(j=>{ IV=j.inventori; if(sibuk<=1) lukisI(); }).catch(gagalI)).finally(()=>bannerSibuk(-1)); return; }
-  if(b.id==='kiraBtn'){ kiraSimpan(); return; }
   if(b.dataset.kira!=null){ const x=IV.semak[+b.dataset.kira]; $('kiraKod').value=x.kod; $('kiraKad').scrollIntoView({behavior:'smooth'}); setTimeout(()=>$('kiraQty').focus(),300); return; }
   if(b.dataset.terima!=null){ const o=IV.pesanan[+b.dataset.terima];
     sahkan(b,'t'+o.id,b.textContent,()=>{
