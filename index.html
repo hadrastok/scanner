@@ -127,6 +127,15 @@
     <button class="btn" onclick="masukI()">BUKA INVENTORI</button>
   </div>
   <div id="iIsi"></div>
+  <div id="iLabel" style="display:none">
+    <h3>🏷️ Excel label produk sedia ada</h3>
+    <div class="card">
+      <label>Produk</label><select id="lbProduk"></select>
+      <label>Warna</label><select id="lbWarna"><option value="">Semua warna</option></select>
+      <div id="lbInfo" class="kecil" style="margin-top:6px"></div>
+      <button class="btn" id="lbXl">⬇️ Muat turun Excel label</button>
+    </div>
+  </div>
   <div id="iDaftar" style="display:none">
     <h3>➕ Daftar produk baru</h3>
     <div class="card">
@@ -573,7 +582,7 @@ function lukisI(){
   $('iIsi').innerHTML=h;
   if(hasilKira) $('kiraHasil').innerHTML=hasilKira;
   lencana('nInv',(V.notif||[]).length);
-  $('iDaftar').style.display='block';
+  $('iDaftar').style.display='block'; $('iLabel').style.display='block'; isiLabel();
   const sel=$('dfKat'), pilih=sel.value;
   sel.innerHTML='<option value="">— pilih kategori —</option>'+(V.kategori||[]).map(k=>'<option'+(k===pilih?' selected':'')+'>'+esc(k)+'</option>').join('');
 }
@@ -668,6 +677,37 @@ function excelLabel(rows,nama){
     const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'})); a.download=fail+'.csv'; a.click();
     flash('ok','⬇️ CSV DIMUAT TURUN','Excel tak dapat dimuat. Fail CSV disediakan (boleh dibuka dengan Excel).',2500); });
 }
+// Excel label untuk produk yang dah didaftar: pilih produk (& warna), terus muat turun
+let lbMasa=0;
+const SAIZ_TERTIB=['XS','S','M','L','XL','2XL','3XL','4XL','5XL'];
+function barisLabel(){
+  const pr=$('lbProduk').value, w=$('lbWarna').value; if(!pr) return [];
+  return Object.keys(PRODUK).filter(k=>String(PRODUK[k].nama).trim()===pr&&(!w||String(PRODUK[k].warna).trim()===w))
+    .sort((a,b)=>{ const A=PRODUK[a],B=PRODUK[b]; const ia=SAIZ_TERTIB.indexOf(String(A.saiz).trim()),ib=SAIZ_TERTIB.indexOf(String(B.saiz).trim());
+      return String(A.warna).localeCompare(String(B.warna))||(ia<0?99:ia)-(ib<0?99:ib)||a.localeCompare(b); })
+    .map(k=>[k,[PRODUK[k].nama,PRODUK[k].warna,PRODUK[k].saiz].map(x=>String(x).trim()).filter(Boolean).join(' ')]);
+}
+function infoLabel(){ const n=barisLabel().length; $('lbInfo').textContent=$('lbProduk').value?n+' label akan dimuat turun':''; }
+function isiWarna(){
+  const pr=$('lbProduk').value, sel=$('lbWarna'), pilih=sel.value;
+  const w=[...new Set(Object.values(PRODUK).filter(p=>String(p.nama).trim()===pr).map(p=>String(p.warna).trim()).filter(Boolean))].sort();
+  sel.innerHTML='<option value="">Semua warna</option>'+w.map(x=>'<option'+(x===pilih?' selected':'')+'>'+esc(x)+'</option>').join('');
+  infoLabel();
+}
+function isiLabel(){
+  const lukis=()=>{ const sel=$('lbProduk'), pilih=sel.value;
+    const n=[...new Set(Object.values(PRODUK).map(p=>String(p.nama).trim()).filter(Boolean))].sort();
+    sel.innerHTML='<option value="">— pilih produk —</option>'+n.map(x=>'<option'+(x===pilih?' selected':'')+'>'+esc(x)+'</option>').join('');
+    isiWarna(); };
+  lukis(); if(Date.now()-lbMasa<60000) return; lbMasa=Date.now();
+  apiI('produk').then(j=>{ PRODUK=j.produk; lukis(); }).catch(()=>{ lbMasa=0; });
+}
+$('lbProduk').addEventListener('change',()=>{ $('lbWarna').value=''; isiWarna(); });
+$('lbWarna').addEventListener('change',infoLabel);
+$('lbXl').addEventListener('click',()=>{
+  const r=barisLabel(); if(!r.length){ flash('bad','❌','Pilih produk dulu.',1500); return; }
+  const w=$('lbWarna').value; excelLabel(r,$('lbProduk').value+(w?' '+w:''));
+});
 function borangDaftar(){ return {produk:$('dfNama').value.trim(),kategori:$('dfKat').value,warna:$('dfWarna').value,saiz:$('dfSaiz').value,harga:$('dfHarga').value}; }
 ['dfNama','dfKat','dfWarna','dfSaiz','dfHarga'].forEach(id=>$(id).addEventListener('input',()=>{ DF=null; $('dfHasil').innerHTML=''; }));
 $('dfSemak').addEventListener('click',()=>{
