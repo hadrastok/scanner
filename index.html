@@ -140,11 +140,11 @@
     <h3>➕ Daftar produk baru</h3>
     <div class="card">
       <label>Nama produk</label><input id="dfNama" placeholder="cth: KURTA ZAID" autocapitalize="characters">
-      <label>Kategori (tab)</label><select id="dfKat"></select>
+      <label>Kategori (tab) — kosongkan jika produk sudah ada jadual dalam tab</label><select id="dfKat"></select>
       <label>Warna (pisah dengan koma)</label><input id="dfWarna" placeholder="cth: BLACK, OFF WHITE, OLIVE" autocapitalize="characters">
       <label>Saiz (pisah dengan koma)</label><input id="dfSaiz" value="S, M, L, XL, 2XL" autocapitalize="characters">
       <label>Harga kos (RM)</label><input id="dfHarga" type="number" inputmode="decimal" placeholder="cth: 55">
-      <div class="kecil" style="margin-top:6px">Kod kain diisi oleh manager restock. Warna baru untuk produk sedia ada juga ditambah oleh manager restock.</div>
+      <div class="kecil" style="margin-top:6px">Produk yang sudah ada jadual dalam tab (cth JUBAH ASIAH): taip nama SAMA seperti dalam jadual + harga kos. Warna & saiz diambil dari jadual.<br>Kod kain diisi oleh manager restock. Warna baru untuk produk sedia ada juga ditambah oleh manager restock.</div>
       <button class="btn" id="dfSemak">👁️ Semak SKU</button>
       <div id="dfHasil"></div>
     </div>
@@ -712,10 +712,13 @@ function borangDaftar(){ return {produk:$('dfNama').value.trim(),kategori:$('dfK
 ['dfNama','dfKat','dfWarna','dfSaiz','dfHarga'].forEach(id=>$(id).addEventListener('input',()=>{ DF=null; $('dfHasil').innerHTML=''; }));
 $('dfSemak').addEventListener('click',()=>{
   const f=borangDaftar();
-  if(!f.produk||!f.kategori||!f.warna.trim()||!f.saiz.trim()||f.harga===''){ flash('bad','❌','Isi semua: nama, kategori, warna, saiz & harga kos.',2000); return; }
+  if(!f.produk||f.harga===''){ flash('bad','❌','Isi nama produk & harga kos.',2000); return; }
   $('dfHasil').innerHTML='<div class="kecil">⏳ Menyemak…</div>';
   apiI('pratontonDaftar',f).then(j=>{ DF=f; const d=j.daftar;
-    $('dfHasil').innerHTML='<div class="amaran" style="background:#1F4E78">'+esc(d.nama)+' · kod model '+esc(d.model)+' · tab '+esc(d.tab)+'<br>'+d.label.length+' SKU akan dicipta:</div>'+
+    const lama=d.guna?'<div class="amaran" style="background:#1e7e34;margin-top:6px">📋 Guna jadual sedia ada di tab '+esc(d.tab)+'<br>Warna dalam jadual: '+esc((d.wLama||[]).join(', ')||'—')+
+      (d.wBaru&&d.wBaru.length?'<br>Warna baru: '+esc(d.wBaru.join(', ')):'')+'<br>Saiz ikut jadual: '+esc((d.saiz||[]).join(', '))+
+      '<br><span style="font-weight:normal">Angka manual lama disimpan sebagai nota pada sel. Lepas daftar, Kira stok untuk isi baki sebenar.</span></div>':'';
+    $('dfHasil').innerHTML=lama+'<div class="amaran" style="background:#1F4E78">'+esc(d.nama)+' · kod model '+esc(d.model)+' · tab '+esc(d.tab)+'<br>'+d.label.length+' SKU akan dicipta:</div>'+
       '<div class="kecil" style="margin-top:6px">'+d.label.map(x=>esc(x[0])+' — '+esc(x[1])).join('<br>')+'</div>'+
       '<button class="btn" style="background:#1e7e34" id="dfDaftar">✅ Daftar '+d.label.length+' SKU</button>';
   }).catch(e=>{ $('dfHasil').innerHTML='<div class="amaran">❌ '+esc(e.message)+'</div>'; });
