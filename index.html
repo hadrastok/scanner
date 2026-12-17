@@ -153,7 +153,7 @@
       <label>Warna (pisah dengan koma)</label><input id="dfWarna" placeholder="cth: BLACK, OFF WHITE, OLIVE" autocapitalize="characters">
       <label>Saiz (pisah dengan koma)</label><input id="dfSaiz" value="S, M, L, XL, 2XL" autocapitalize="characters">
       <label>Harga kos (RM)</label><input id="dfHarga" type="number" inputmode="decimal" placeholder="cth: 55">
-      <div class="kecil" style="margin-top:6px">Produk yang sudah ada jadual dalam tab (cth JUBAH ASIAH): taip nama SAMA seperti dalam jadual + harga kos. Warna & saiz diambil dari jadual.<br>Kod kain diisi oleh manager restock. Warna baru untuk produk sedia ada juga ditambah oleh manager restock.</div>
+      <div class="kecil" style="margin-top:6px">Tambah warna pada produk yang sudah berdaftar: taip nama produk (sama ejaan) + warna baru + harga kos, tekan Semak SKU.<br>Kod kain diisi oleh manager restock. Warna baru untuk produk sedia ada juga ditambah oleh manager restock.</div>
       <button class="btn" id="dfSemak">👁️ Semak SKU</button>
       <div id="dfHasil"></div>
     </div>
@@ -733,9 +733,12 @@ $('dfSemak').addEventListener('click',()=>{
     const lama=d.guna?'<div class="amaran" style="background:#1e7e34;margin-top:6px">📋 Guna jadual sedia ada di tab '+esc(d.tab)+'<br>Warna dalam jadual: '+esc((d.wLama||[]).join(', ')||'—')+
       (d.wBaru&&d.wBaru.length?'<br>Warna baru: '+esc(d.wBaru.join(', ')):'')+'<br>Saiz ikut jadual: '+esc((d.saiz||[]).join(', '))+
       '<br><span style="font-weight:normal">Angka manual lama disimpan sebagai nota pada sel. Lepas daftar, Kira stok untuk isi baki sebenar.</span></div>':'';
-    $('dfHasil').innerHTML=lama+'<div class="amaran" style="background:#1F4E78">'+esc(d.nama)+' · kod model '+esc(d.model)+' · tab '+esc(d.tab)+'<br>'+d.label.length+' SKU akan dicipta:</div>'+
-      '<div class="kecil" style="margin-top:6px">'+d.label.map(x=>esc(x[0])+' — '+esc(x[1])).join('<br>')+'</div>'+
-      '<button class="btn" style="background:#1e7e34" id="dfDaftar">✅ Daftar '+d.label.length+' SKU</button>';
+    const tb=d.jenis==='TAMBAH';
+    $('dfHasil').innerHTML=lama+(tb?'<div class="amaran" style="background:#e67e00">➕ TAMBAH WARNA ke produk sedia ada: '+esc(d.nama)+'<br>Warna baru: '+esc((d.baru||[]).join(', '))+
+        '<br><span style="font-weight:normal">Saiz ikut produk sedia ada (kategori & saiz yang ditaip diabaikan). Harga kos ikut yang ditaip.'+(d.tab?' Baris baru dalam jadual tab '+esc(d.tab)+'.':'')+'</span></div>':
+      '<div class="amaran" style="background:#1F4E78">'+esc(d.nama)+' · kod model '+esc(d.model)+' · tab '+esc(d.tab)+'</div>')+
+      '<div class="kecil" style="margin-top:6px"><b>'+d.label.length+' SKU akan dicipta:</b><br>'+d.label.map(x=>esc(x[0])+' — '+esc(x[1])).join('<br>')+'</div>'+
+      '<button class="btn" style="background:#1e7e34" id="dfDaftar">'+(tb?'✅ Tambah warna ('+d.label.length+' SKU)':'✅ Daftar '+d.label.length+' SKU')+'</button>';
   }).catch(e=>{ $('dfHasil').innerHTML='<div class="amaran">❌ '+esc(e.message)+'</div>'; });
 });
 $('dfHasil').addEventListener('click',e=>{
@@ -746,7 +749,7 @@ $('dfHasil').addEventListener('click',e=>{
     b.disabled=true; flash('wait','⏳','Mendaftar produk…',0);
     apiI('daftarProduk',DF).then(j=>{ const d=j.daftar; IV=j.inventori; lukisI(); DF=null;
       ['dfNama','dfWarna','dfHarga'].forEach(id=>$(id).value='');
-      $('dfHasil').innerHTML='<div class="amaran" style="background:#1e7e34">✅ '+esc(d.nama)+': '+d.label.length+' SKU didaftar di tab '+esc(d.tab)+'.<br>Manager restock dimaklumkan untuk isi kod kain.</div>'+
+      $('dfHasil').innerHTML='<div class="amaran" style="background:#1e7e34">✅ '+esc(d.nama)+(d.jenis==='TAMBAH'?' + warna '+esc((d.baru||[]).join(', ')):'')+': '+d.label.length+' SKU didaftar'+(d.tab?' di tab '+esc(d.tab):'')+'.<br>Manager restock dimaklumkan untuk isi kod kain.</div>'+
         '<button class="btn" id="dfXl" data-rows="'+esc(JSON.stringify(d.label))+'" data-nama="'+esc(d.nama)+'">⬇️ Muat turun Excel label</button>';
       bip(1320,120,1); flash('ok','✅ DIDAFTAR',esc(d.nama)+'<br>'+d.label.length+' SKU',1500);
     }).catch(e=>{ b.disabled=false; gagalI(e); });
